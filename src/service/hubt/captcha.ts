@@ -1,22 +1,8 @@
 /* eslint-disable */
 import CryptoJS from "crypto-js";
 
-// Use require() to load CJS builds — avoids Metro ESM interop
-// "Cannot assign to property 'default' which has only a getter"
-const cloudbaseSDK = require("@cloudbase/js-sdk");
-const adapter = require("@cloudbase/adapter-rn").default;
-
-cloudbaseSDK.useAdapters(adapter);
-
-const CLOUDBASE_ENV = process.env.EXPO_PUBLIC_CLOUDBASE_ENV_ID ?? "";
-const CLOUDBASE_KEY = process.env.EXPO_PUBLIC_CLOUDBASE_ACCESS_KEY ?? "";
-
-const cloudbase = cloudbaseSDK.init({
-  env: CLOUDBASE_ENV,
-  region: "ap-shanghai",
-  accessKey: CLOUDBASE_KEY,
-});
-
+const SERVER_BASE =
+  process.env.EXPO_PUBLIC_SERVER_BASE ?? "https://spinach.cc.cd";
 const CAPTCHA_BASE = "https://captcha.chaoxing.com/captcha";
 const CAPTCHA_ID = "fdHguSojgSJag5B74ij8Bu8ZAzWlNgXM";
 const REFERER = "https://jwxt.hbut.edu.cn";
@@ -52,36 +38,25 @@ function parseJSONP(text: string): Record<string, unknown> {
   return JSON.parse(text.slice(start, end + 1)) as Record<string, unknown>;
 }
 
-async function ensureLogin(): Promise<void> {
-  try {
-    const loginState = await cloudbase.auth().getLoginState();
-    if (!loginState) {
-      await cloudbase.auth().signInAnonymously();
-      console.log("[captcha] 匿名登录成功");
-    } else {
-      console.log("[captcha] 已有登录态");
-    }
-  } catch (e) {
-    console.warn("[captcha] 登录失败:", e);
-    throw e;
-  }
-}
-
-async function callCaptchaCloud(
+async function callCaptchaServer(
   shadeImage: string,
   cutoutImage: string,
 ): Promise<number> {
   try {
-    await ensureLogin();
-    const res = await cloudbase.callFunction({
-      name: "captcha",
-      data: { shadeImage, cutoutImage },
+    const res = await fetch(SERVER_BASE + "/api/captcha/solve", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ shadeImage, cutoutImage }),
     });
-    const x = (res.result as { x?: number } | undefined)?.x ?? 0;
-    console.log("[captcha] cloud function returned x:", x);
+    const data = (await res.json()) as {
+      success: boolean;
+      data?: { x?: number };
+    };
+    const x = data?.data?.x ?? 0;
+    console.log("[captcha] server returned x:", x);
     return x;
   } catch (e) {
-    console.warn("[captcha] cloud function call failed:", e);
+    console.warn("[captcha] server call failed:", e);
     return 0;
   }
 }
@@ -145,7 +120,7 @@ export async function solveCaptcha(): Promise<{
         console.warn("[captcha] no shade/cutout images in response, retrying");
         continue;
       }
-      console.log("[captcha] images received, calling cloud function...");
+      console.log("[captcha] images received, calling server...");
 
       const verifyToken = imgData.token as string;
       if (!verifyToken) {
@@ -153,7 +128,7 @@ export async function solveCaptcha(): Promise<{
         continue;
       }
 
-      const gap = await callCaptchaCloud(vo.shadeImage, vo.cutoutImage);
+      const gap = await callCaptchaServer(vo.shadeImage, vo.cutoutImage);
       if (gap < 10) {
         console.warn(`[captcha] gap too small (${gap}), retrying`);
         continue;
@@ -182,7 +157,10 @@ export async function solveCaptcha(): Promise<{
       );
       const checkText = await checkResp.text();
       const checkData = parseJSONP(checkText);
-      console.log("[captcha] verification response:", JSON.stringify(checkData));
+      console.log(
+        "[captcha] verification response:",
+        JSON.stringify(checkData),
+      );
 
       if (checkData.error !== 0) {
         console.warn(`[captcha] check error=${checkData.error}, retrying`);
@@ -193,7 +171,9 @@ export async function solveCaptcha(): Promise<{
         checkData.code !== 0 &&
         checkData.code !== 200
       ) {
-        console.warn(`[captcha] check result=${checkData.result}, code=${checkData.code}, retrying`);
+        console.warn(
+          `[captcha] check result=${checkData.result}, code=${checkData.code}, retrying`,
+        );
         continue;
       }
 
