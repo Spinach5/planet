@@ -4,8 +4,11 @@ import { ThemedText } from "@/components/themed/ThemedText";
 import { ThemedView } from "@/components/themed/ThemedView";
 import { useTheme } from "@/hooks/use-theme";
 import { login } from "@/service/hubt/login";
+import { UNIVERSITY_FORGOT_PASSWORD_URL } from "@/config/api";
+import { encryptPassword, saveAutoLoginCreds, clearAutoLoginCreds } from "@/utils/business/hbut/passwordStorage";
 import { useToast } from "@/utils/toast";
 import { LinearGradient } from "expo-linear-gradient";
+import * as WebBrowser from "expo-web-browser";
 import { router, Stack } from "expo-router";
 import { useCallback, useState } from "react";
 import {
@@ -27,6 +30,7 @@ export default function LoginPage() {
   const [studentId, setStudentId] = useState("");
   const [password, setPassword] = useState("");
   const [agreed, setAgreed] = useState(false);
+  const [autoLogin, setAutoLogin] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [studentIdError, setStudentIdError] = useState(false);
   const [modalType, setModalType] = useState<
@@ -34,9 +38,15 @@ export default function LoginPage() {
   >(null);
   const [loading, setLoading] = useState(false);
 
-  // University list (currently only HBUT)
   const universityList = [{ name: "湖北工业大学", id: "hbut" }];
   const [universityIdx, setUniversityIdx] = useState(0);
+
+  const handleForgotPassword = useCallback(() => {
+    const universityName = universityList[universityIdx].name;
+    const forgotUrl = UNIVERSITY_FORGOT_PASSWORD_URL[universityName];
+    if (!forgotUrl) return;
+    void WebBrowser.openBrowserAsync(forgotUrl);
+  }, [universityIdx]);
 
   const handleLogin = useCallback(async () => {
     if (!studentId || studentId.length < 6) {
@@ -55,6 +65,16 @@ export default function LoginPage() {
     try {
       const result = await login(studentId, password);
       if (result.success) {
+        if (autoLogin) {
+          try {
+            const encrypted = encryptPassword(password);
+            await saveAutoLoginCreds(true, encrypted);
+          } catch {
+            await clearAutoLoginCreds();
+          }
+        } else {
+          await clearAutoLoginCreds();
+        }
         showToast({ message: result.message, type: "success" });
         setTimeout(() => {
           router.back();
@@ -67,7 +87,7 @@ export default function LoginPage() {
     } finally {
       setLoading(false);
     }
-  }, [studentId, password, agreed, showToast]);
+  }, [studentId, password, agreed, autoLogin, showToast]);
 
   const isDark = theme.background === "#000000";
 
@@ -168,6 +188,20 @@ export default function LoginPage() {
                   />
                 </TouchableOpacity>
               </View>
+            </View>
+            <View style={styles.autoLoginRow}>
+              <TouchableOpacity
+                style={styles.autoLoginLeft}
+                onPress={() => setAutoLogin(!autoLogin)}
+              >
+                <View style={[styles.checkbox, autoLogin && styles.checkboxChecked]}>
+                  {autoLogin ? <Text style={styles.checkmark}>✓</Text> : null}
+                </View>
+                <Text style={styles.agreementText}>自动登录</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={handleForgotPassword}>
+                <Text style={styles.forgotPassword}>忘记密码</Text>
+              </TouchableOpacity>
             </View>
             <TouchableOpacity
               style={[styles.loginBtn, loading && { opacity: 0.6 }]}
@@ -332,6 +366,18 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   loginBtnText: { color: "#fff", fontSize: 16, fontWeight: "700" },
+  autoLoginRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 8,
+  },
+  autoLoginLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  forgotPassword: { fontSize: 13, color: "#47a5fd" },
   agreementRow: {
     flexDirection: "row",
     alignItems: "center",

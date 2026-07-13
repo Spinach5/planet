@@ -18,6 +18,7 @@ const ALWAYS_VISIBLE: GridEntry[] = [
   { url: '/exam', icon: 'clipboard-text-outline', text: '考试' },
   { url: '/scores', icon: 'finance', text: '成绩' },
   { url: '/empty-room', icon: 'door-open', text: '空教室' },
+  { url: '/plan', icon: 'book-open-page-variant', text: '培养方案' },
   { url: '/muyu', icon: 'instrument-triangle', text: '电子木鱼' },
 ];
 
