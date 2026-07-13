@@ -10,3 +10,5 @@ export { getExamInfo } from './ExamInfo';
 export { getScores } from './Scores';
 export { getTimeTable } from './GetTimeTable';
 export { getXhid } from './GetXhid';
+export { getTrainPlan } from './trainPlan';
+export { getCourseProperty } from './getCourseProperty';
