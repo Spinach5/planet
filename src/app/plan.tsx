@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { View, Text, ScrollView, StyleSheet, TouchableOpacity, Modal, ActivityIndicator } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, TouchableOpacity, Modal, ActivityIndicator, SafeAreaView } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, Stack } from 'expo-router';
@@ -176,7 +176,7 @@ function CourseCard({
         <Text style={[styles.courseInfo, { color: theme.textSecondary }]}>学分：{course.xf}</Text>
         <Text style={[styles.courseInfo, { color: theme.textSecondary }]}>学时：{course.zongxs}</Text>
       </View>
-      <Text style={styles.courseProperty} style={{ color: propertyColor }}>
+      <Text style={[styles.courseProperty, { color: propertyColor }]}>
         {propertyName}
       </Text>
     </TouchableOpacity>
