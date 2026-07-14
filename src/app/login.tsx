@@ -371,13 +371,15 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     marginBottom: 8,
+    width: "100%",
   },
   autoLoginLeft: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
+    flexShrink: 1,
   },
-  forgotPassword: { fontSize: 13, color: "#47a5fd" },
+  forgotPassword: { fontSize: 13, color: "#47a5fd", flexShrink: 0 },
   agreementRow: {
     flexDirection: "row",
     alignItems: "center",
