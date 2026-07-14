@@ -1,12 +1,12 @@
-import { View, StyleSheet, AppState } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useState, useEffect, useCallback, useRef } from 'react';
-import { useFocusEffect } from 'expo-router';
-import { GridItem } from './GridItem';
-import type { IconName } from '@/components/base/MaterialIcon';
-import { useTheme } from '@/hooks/use-theme';
+import type { IconName } from "@/components/base/MaterialIcon";
+import { useTheme } from "@/hooks/use-theme";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useFocusEffect } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AppState, StyleSheet, View } from "react-native";
+import { GridItem } from "./GridItem";
 
-const STORAGE_KEY_FEATURES = 'settings_feature_toggles';
+const STORAGE_KEY_FEATURES = "settings_feature_toggles";
 
 interface GridEntry {
   url: string;
@@ -15,18 +15,28 @@ interface GridEntry {
 }
 
 const ALWAYS_VISIBLE: GridEntry[] = [
-  { url: '/exam', icon: 'clipboard-text-outline', text: '考试' },
-  { url: '/scores', icon: 'finance', text: '成绩' },
-  { url: '/empty-room', icon: 'door-open', text: '空教室' },
-  { url: '/plan', icon: 'book-open-page-variant', text: '培养方案' },
-  { url: '/muyu', icon: 'instrument-triangle', text: '电子木鱼' },
+  { url: "/exam", icon: "clipboard-text-outline", text: "考试" },
+  { url: "/scores", icon: "finance", text: "成绩" },
+  { url: "/empty-room", icon: "door-open", text: "空教室" },
+  { url: "/plan", icon: "arrange-bring-forward", text: "培养方案" },
+  { url: "/muyu", icon: "instrument-triangle", text: "电子木鱼" },
 ];
 
 const TOGGLEABLE: Array<GridEntry & { key: string }> = [
-  { key: 'club', url: '/club', icon: 'account-supervisor-circle', text: '社团' },
-  { key: 'food', url: '/food', icon: 'food-variant', text: '美食' },
-  { key: 'book', url: '/books', icon: 'book-open-page-variant', text: '书籍' },
-  { key: 'other', url: '/affair', icon: 'plus-box-multiple-outline', text: '其他' },
+  {
+    key: "club",
+    url: "/club",
+    icon: "account-supervisor-circle",
+    text: "社团",
+  },
+  { key: "food", url: "/food", icon: "food-variant", text: "美食" },
+  { key: "book", url: "/books", icon: "book-open-page-variant", text: "书籍" },
+  {
+    key: "other",
+    url: "/affair",
+    icon: "plus-box-multiple-outline",
+    text: "其他",
+  },
 ];
 
 /**
@@ -52,15 +62,20 @@ export function GridContainer() {
   const appState = useRef(AppState.currentState);
 
   useEffect(() => {
-    const timer = setTimeout(() => { void loadFeatures(); }, 0);
+    const timer = setTimeout(() => {
+      void loadFeatures();
+    }, 0);
     return () => clearTimeout(timer);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Refresh when app comes to foreground (like Taro's useDidShow)
   useEffect(() => {
-    const subscription = AppState.addEventListener('change', (nextAppState) => {
-      if (/(?:inactive|background)/.test(appState.current) && nextAppState === 'active') {
+    const subscription = AppState.addEventListener("change", (nextAppState) => {
+      if (
+        /(?:inactive|background)/.test(appState.current) &&
+        nextAppState === "active"
+      ) {
         void loadFeatures();
       }
       appState.current = nextAppState;
@@ -79,12 +94,7 @@ export function GridContainer() {
   const gridItems: GridEntry[] = [...ALWAYS_VISIBLE, ...visibleItems];
 
   return (
-    <View
-      style={[
-        styles.grid,
-        { backgroundColor: theme.backgroundElement },
-      ]}
-    >
+    <View style={[styles.grid, { backgroundColor: theme.backgroundElement }]}>
       {gridItems.map((item) => (
         <GridItem
           key={item.url}
@@ -99,12 +109,12 @@ export function GridContainer() {
 
 const styles = StyleSheet.create({
   grid: {
-    width: '100%',
-    flexDirection: 'row',
-    flexWrap: 'wrap',
+    width: "100%",
+    flexDirection: "row",
+    flexWrap: "wrap",
     paddingVertical: 15,
     borderRadius: 8,
     marginHorizontal: 8,
-    alignSelf: 'center',
+    alignSelf: "center",
   },
 });

@@ -1,3 +1,4 @@
+import DetailModal, { type DetailItem } from "@/components/base/DetailModal";
 import { MaterialIcon } from "@/components/base/MaterialIcon";
 import { ThemedText } from "@/components/themed/ThemedText";
 import { useTheme } from "@/hooks/use-theme";
@@ -17,16 +18,14 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ActivityIndicator,
-  Dimensions,
-  Modal,
-  PanResponder,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    Dimensions,
+    PanResponder,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -133,99 +132,8 @@ function computeWeekDates(
   return { currentMonth: monday.getMonth() + 1, weekDates: fallbackDates };
 }
 
-// Week picker modal
-function WeekPickerModal({
-  visible,
-  weekList,
-  currentWeek,
-  onSelect,
-  onClose,
-}: {
-  visible: boolean;
-  weekList: number[];
-  currentWeek: number;
-  onSelect: (week: number) => void;
-  onClose: () => void;
-}) {
-  return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="fade"
-      onRequestClose={onClose}
-    >
-      <View style={wpm.backdrop}>
-        <Pressable style={wpm.backdropTap} onPress={onClose} />
-        <View style={wpm.centered}>
-          <View style={wpm.content}>
-            <Text style={wpm.title}>选择周数</Text>
-            <ScrollView style={wpm.scrollArea}>
-              <View style={wpm.grid}>
-                {weekList.map((week) => {
-                  const isSelected = currentWeek === week;
-                  return (
-                    <TouchableOpacity
-                      key={week}
-                      style={[
-                        wpm.weekItem,
-                        { backgroundColor: isSelected ? "#fff" : "#47a5fd" },
-                        isSelected ? wpm.weekItemSel : undefined,
-                      ]}
-                      onPress={() => {
-                        onSelect(week);
-                      }}
-                    >
-                      <Text
-                        style={[
-                          wpm.weekText,
-                          { color: isSelected ? "#47a5fd" : "#fff" },
-                        ]}
-                      >
-                        {week}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-            </ScrollView>
-          </View>
-        </View>
-      </View>
-    </Modal>
-  );
-}
-
+// Week picker grid styles (used inside DetailModal)
 const wpm = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.5)",
-  },
-  backdropTap: {
-    ...StyleSheet.absoluteFillObject,
-  },
-  centered: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    paddingHorizontal: 32,
-    pointerEvents: "box-none",
-  },
-  content: {
-    width: "100%",
-    maxWidth: 500,
-    backgroundColor: "#fff",
-    borderRadius: 16,
-    overflow: "hidden",
-    maxHeight: "60%",
-  },
-  title: {
-    textAlign: "center",
-    padding: 16,
-    fontSize: 18,
-    fontWeight: "bold",
-    color: "#000",
-  },
-  scrollArea: { maxHeight: 400 },
   grid: { flexDirection: "row", flexWrap: "wrap", padding: 16, gap: 12 },
   weekItem: {
     width: "14%",
@@ -238,98 +146,8 @@ const wpm = StyleSheet.create({
   weekText: { fontSize: 16, fontWeight: "bold" },
 });
 
-// Semester picker modal
-function SemesterPickerModal({
-  visible,
-  semesterList,
-  currentSemester,
-  onSelect,
-  onClose,
-}: {
-  visible: boolean;
-  semesterList: string[];
-  currentSemester: string;
-  onSelect: (sem: string) => void;
-  onClose: () => void;
-}) {
-  return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="fade"
-      onRequestClose={onClose}
-    >
-      <View style={sp.backdrop}>
-        <Pressable style={sp.backdropTap} onPress={onClose} />
-        <View style={sp.centered}>
-          <View style={sp.content}>
-            <Text style={sp.title}>选择学期</Text>
-            <ScrollView style={sp.scrollArea}>
-              {semesterList.map((sem) => {
-                const selected = currentSemester === sem;
-                return (
-                  <TouchableOpacity
-                    key={sem}
-                    style={[
-                      sp.item,
-                      selected && { backgroundColor: "#e8f4fd" },
-                    ]}
-                    onPress={() => {
-                      onSelect(sem);
-                    }}
-                    activeOpacity={0.7}
-                  >
-                    <Text
-                      style={[
-                        sp.itemText,
-                        selected && { color: "#47a5fd", fontWeight: "700" },
-                      ]}
-                    >
-                      {sem}
-                    </Text>
-                    {selected ? <Text style={sp.check}>✓</Text> : null}
-                  </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
-          </View>
-        </View>
-      </View>
-    </Modal>
-  );
-}
-
+// Semester picker item styles (used inside DetailModal)
 const sp = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.5)",
-  },
-  backdropTap: {
-    ...StyleSheet.absoluteFillObject,
-  },
-  centered: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    paddingHorizontal: 32,
-    pointerEvents: "box-none",
-  },
-  content: {
-    width: "100%",
-    maxWidth: 500,
-    backgroundColor: "#fff",
-    borderRadius: 16,
-    overflow: "hidden",
-    maxHeight: "60%",
-  },
-  title: {
-    textAlign: "center",
-    padding: 16,
-    fontSize: 18,
-    fontWeight: "bold",
-    color: "#000",
-  },
-  scrollArea: { maxHeight: 400 },
   item: {
     flexDirection: "row",
     alignItems: "center",
@@ -337,10 +155,9 @@ const sp = StyleSheet.create({
     paddingVertical: 14,
     paddingHorizontal: 20,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "#eee",
+    borderBottomColor: "rgba(128,128,128,0.15)",
   },
-  itemText: { fontSize: 16, color: "#333" },
-  check: { fontSize: 18, color: "#47a5fd", fontWeight: "700" },
+  itemText: { fontSize: 16 },
 });
 
 // Week header
@@ -425,18 +242,9 @@ const wh = StyleSheet.create({
   dayWeek: { fontSize: 12 },
 });
 
-// Course detail modal
-function CourseDetailModal({
-  visible,
-  course,
-  onClose,
-}: {
-  visible: boolean;
-  course: GridCourse | null;
-  onClose: () => void;
-}) {
-  if (!course) return null;
-  const details = [
+function computeCourseDetailItems(course: GridCourse | null): DetailItem[] {
+  if (!course) return [];
+  return [
     { label: "课程名称", value: course.name },
     { label: "教师", value: course.teacher },
     { label: "教室", value: course.room },
@@ -447,94 +255,7 @@ function CourseDetailModal({
     { label: "节次", value: course.periods },
     { label: "星期", value: `星期${course.weekDay}` },
   ];
-
-  return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="fade"
-      onRequestClose={onClose}
-    >
-      <View style={cdm.backdrop}>
-        <Pressable style={cdm.backdropTap} onPress={onClose} />
-        <View style={cdm.centered}>
-          <View style={cdm.content}>
-            <Text style={cdm.title}>课程信息</Text>
-            <ScrollView style={cdm.scrollBody}>
-              {details.map((d) => (
-                <View key={d.label} style={cdm.row}>
-                  <Text style={cdm.label}>{d.label}：</Text>
-                  <Text style={cdm.value}>{d.value || "未知"}</Text>
-                </View>
-              ))}
-            </ScrollView>
-            <TouchableOpacity style={cdm.closeBtn} onPress={onClose}>
-              <Text style={cdm.closeText}>关闭</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </View>
-    </Modal>
-  );
 }
-
-const cdm = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.5)",
-  },
-  backdropTap: {
-    ...StyleSheet.absoluteFillObject,
-  },
-  centered: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    paddingHorizontal: 32,
-    pointerEvents: "box-none",
-  },
-  content: {
-    width: "100%",
-    maxWidth: 500,
-    backgroundColor: "#fff",
-    borderRadius: 16,
-    padding: 16,
-    maxHeight: "80%",
-  },
-  title: {
-    textAlign: "center",
-    padding: 12,
-    fontSize: 18,
-    fontWeight: "bold",
-    color: "#000",
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "#eee",
-  },
-  scrollBody: { flexShrink: 1 },
-  closeBtn: {
-    marginTop: 10,
-    paddingTop: 10,
-    alignItems: "center",
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: "#eee",
-  },
-  closeText: { color: "#47a5fd", fontSize: 16, fontWeight: "600" },
-  row: {
-    flexDirection: "row",
-    paddingVertical: 10,
-    paddingHorizontal: 4,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "#f0f0f0",
-  },
-  label: {
-    fontWeight: "bold",
-    fontSize: 14,
-    color: "#333",
-    width: 80,
-    flexShrink: 0,
-  },
-  value: { fontSize: 14, color: "#555", flex: 1, textAlign: "right" },
-});
 
 function TimeColumn({ timeTable }: { timeTable: ClassTime[] }) {
   const theme = useTheme();
@@ -1272,27 +993,88 @@ export default function CourseScreen() {
             )}
           </ScrollView>
 
-          <WeekPickerModal
+          <DetailModal
             visible={showWeekPicker}
-            weekList={weekList}
-            currentWeek={currentWeek ?? 1}
-            onSelect={(week) => {
-              setShowWeekPicker(false);
-              setCurrentWeek(week);
-              runtimeLogger.info("Course", `周次切换: 第${week}周`);
-            }}
+            title="选择周数"
             onClose={() => setShowWeekPicker(false)}
-          />
-          <SemesterPickerModal
+          >
+            <View style={wpm.grid}>
+              {weekList.map((week) => {
+                const isSelected = (currentWeek ?? 1) === week;
+                return (
+                  <TouchableOpacity
+                    key={week}
+                    style={[
+                      wpm.weekItem,
+                      {
+                        backgroundColor: isSelected
+                          ? theme.surface
+                          : theme.primary,
+                      },
+                      isSelected ? wpm.weekItemSel : undefined,
+                    ]}
+                    onPress={() => {
+                      setShowWeekPicker(false);
+                      setCurrentWeek(week);
+                      runtimeLogger.info("Course", `周次切换: 第${week}周`);
+                    }}
+                  >
+                    <Text
+                      style={[
+                        wpm.weekText,
+                        { color: isSelected ? theme.primary : "#fff" },
+                      ]}
+                    >
+                      {week}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </DetailModal>
+          <DetailModal
             visible={showSemesterPicker}
-            semesterList={semesterList}
-            currentSemester={currentSemester}
-            onSelect={handleSemesterChange}
+            title="选择学期"
             onClose={() => setShowSemesterPicker(false)}
-          />
-          <CourseDetailModal
+          >
+            <View>
+              {semesterList.map((sem) => {
+                const selected = currentSemester === sem;
+                return (
+                  <TouchableOpacity
+                    key={sem}
+                    style={[
+                      sp.item,
+                      selected && { backgroundColor: theme.backgroundSelected },
+                    ]}
+                    onPress={() => handleSemesterChange(sem)}
+                    activeOpacity={0.7}
+                  >
+                    <Text
+                      style={[
+                        sp.itemText,
+                        { color: theme.text },
+                        selected && { color: theme.primary, fontWeight: "700" },
+                      ]}
+                    >
+                      {sem}
+                    </Text>
+                    {selected ? (
+                      <MaterialIcon
+                        name="check"
+                        size={18}
+                        color={theme.primary}
+                      />
+                    ) : null}
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </DetailModal>
+          <DetailModal
             visible={showDetail}
-            course={selectedCourse}
+            title="课程信息"
+            items={computeCourseDetailItems(selectedCourse)}
             onClose={() => setShowDetail(false)}
           />
           {/* 悬浮返回本周按钮 */}

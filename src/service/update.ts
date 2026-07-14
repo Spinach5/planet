@@ -333,11 +333,12 @@ export async function extractApkIfNeeded(
       ensureDir(parentDir);
     }
 
-    file.write(data);
+    await file.write(data);
 
     if (filename.toLowerCase().endsWith(".apk")) {
       apkPath = file.uri;
-      apkSize = file.size ?? 0;
+      const writtenFile = new FileSystem.File(file.uri);
+      apkSize = writtenFile.size ?? 0;
       runtimeLogger.info(
         "Update",
         `[extractApkIfNeeded] found APK: ${filename} (${String(apkSize)} bytes)`,
@@ -458,11 +459,8 @@ export async function installApk(apkPath: string): Promise<void> {
     .catch((err) => {
       // 安装器启动失败（用户拒绝、安装器崩溃等）才进入这里
       runtimeLogger.error("Update", "[installApk] installer error", err);
+      void cleanupFiles();
     });
-
-  // 安装器已启动，立即清理所有缓存
-  // 因为安装后应用会重启，新版本的检查结果应该重新获取
-  void cleanupFiles();
 
   // 无论用户是否真正完成安装，我们都立即返回
   //（用户可能在安装界面取消，或安装后 App 被重启）
