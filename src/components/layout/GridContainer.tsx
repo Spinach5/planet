@@ -31,6 +31,7 @@ const TOGGLEABLE: Array<GridEntry & { key: string }> = [
   },
   { key: "food", url: "/food", icon: "food-variant", text: "美食" },
   { key: "book", url: "/books", icon: "book-open-page-variant", text: "书籍" },
+  { key: "materials", url: "/materials", icon: "book-open", text: "教材" },
   {
     key: "other",
     url: "/affair",

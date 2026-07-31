@@ -14,6 +14,8 @@ import { runtimeLogger } from "@/utils/runtimeLogger";
 import { serverGet, serverPost } from "@/utils/serverRequest";
 import { useToast } from "@/utils/toast";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import * as Application from "expo-application";
+import Constants from "expo-constants";
 import * as FileSystem from "expo-file-system";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, Stack } from "expo-router";
@@ -29,16 +31,22 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Constants from "expo-constants";
-import * as Application from "expo-application";
 
 /** 获取本机应用版本号 */
 function getNativeVersion(): string {
   try {
     if (Platform.OS === "android") {
-      return Application.nativeApplicationVersion ?? Constants.expoConfig?.version ?? "1.0.0";
+      return (
+        Application.nativeApplicationVersion ??
+        Constants.expoConfig?.version ??
+        "1.0.0"
+      );
     }
-    return Constants.expoConfig?.version ?? Application.nativeApplicationVersion ?? "1.0.0";
+    return (
+      Constants.expoConfig?.version ??
+      Application.nativeApplicationVersion ??
+      "1.0.0"
+    );
   } catch {
     return Constants.expoConfig?.version ?? "1.0.0";
   }
@@ -52,6 +60,7 @@ interface FeatureToggles {
   club: boolean;
   food: boolean;
   book: boolean;
+  materials: boolean;
   other: boolean;
 }
 const DEFAULT_FEATURES: FeatureToggles = {
@@ -59,6 +68,7 @@ const DEFAULT_FEATURES: FeatureToggles = {
   club: false,
   food: false,
   book: false,
+  materials: false,
   other: false,
 };
 function isServerConnected(): boolean {
@@ -195,6 +205,7 @@ export default function SettingsPage() {
                   club: prev.club,
                   food: prev.food,
                   book: prev.book,
+                  materials: prev.materials,
                   other: prev.other,
                 }
               : DEFAULT_FEATURES
@@ -469,6 +480,16 @@ export default function SettingsPage() {
               style={[s.divider, { backgroundColor: theme.backgroundElement }]}
             />
             <SettingRow
+              label="教材"
+              desc="首页显示教材入口"
+              value={features.materials}
+              onToggle={() => updateFeature("materials", !features.materials)}
+              disabled={!features.expand}
+            />
+            <View
+              style={[s.divider, { backgroundColor: theme.backgroundElement }]}
+            />
+            <SettingRow
               label="其他"
               desc="首页显示其他入口"
               value={features.other}
@@ -507,7 +528,7 @@ export default function SettingsPage() {
           appUpdate.cancelUpdate();
         }}
         onRetry={() => {
-          void appUpdate.retry();
+          appUpdate.retry();
         }}
         onOpenPermissionSettings={() => {
           appUpdate.openPermissionSettings();

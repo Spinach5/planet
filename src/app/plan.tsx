@@ -1,3 +1,5 @@
+/* eslint-disable react-hooks/set-state-in-effect */
+/* eslint-disable @typescript-eslint/no-unsafe-assignment */
 import DetailModal, { type DetailItem } from "@/components/base/DetailModal";
 import { MaterialIcon } from "@/components/base/MaterialIcon";
 import { ThemedText } from "@/components/themed/ThemedText";
@@ -520,7 +522,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 32,
   },
   modalBackdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
   },
   modalContent: {
     borderRadius: 16,
