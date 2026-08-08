@@ -1,15 +1,14 @@
 import cacheManager from "@/utils/cache";
 import axios from "axios";
-
-const GITEE_BASE = "https://gitee.com";
+import { GITEE_BASE } from "@/config/api";
 
 const giteeRequest = axios.create({
   baseURL: `${GITEE_BASE}/api/v5`,
   timeout: 15000,
   headers: {
     "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
-    Referer: "https://gitee.com",
-    Origin: "https://gitee.com",
+    Referer: GITEE_BASE,
+    Origin: GITEE_BASE,
   },
 });
 

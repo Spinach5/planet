@@ -1,6 +1,7 @@
-import { HeadStatus } from "@/components/layout/HeadStatus";
 import { MaterialIcon } from "@/components/base/MaterialIcon";
+import { HeadStatus } from "@/components/layout/HeadStatus";
 import { ThemedView } from "@/components/themed/ThemedView";
+import { GITEE_BASE } from "@/config/api";
 import { useTheme } from "@/hooks/use-theme";
 import { getContributor, getLatestCommit, getRepos } from "@/service/gitee";
 import { useToast } from "@/utils/toast";
@@ -9,12 +10,12 @@ import { LinearGradient } from "expo-linear-gradient";
 import { router, Stack } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import {
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
+    RefreshControl,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -273,10 +274,10 @@ export default function RepoPage() {
               <Text
                 style={s.url}
                 onPress={() => {
-                  void copyToClipboard("https://gitee.com/dzh258/taro_mini");
+                  void copyToClipboard(`${GITEE_BASE}/dzh258/taro_mini`);
                 }}
               >
-                https://gitee.com/dzh258/taro_mini
+                {`${GITEE_BASE}/dzh258/taro_mini`}
               </Text>
             </View>
 

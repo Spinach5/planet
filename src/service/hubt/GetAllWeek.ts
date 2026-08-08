@@ -13,8 +13,6 @@ export async function getAllWeek(semester?: string): Promise<any[]> {
     const loginConfig = {
       headers: {
         "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
-        Referer: "https://jwxt.hbut.edu.cn",
-        Origin: "https://jwxt.hbut.edu.cn",
       },
     };
 
@@ -49,8 +47,6 @@ export async function getAllWeek(semester?: string): Promise<any[]> {
   const loginConfig = {
     headers: {
       "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
-      Referer: "https://jwxt.hbut.edu.cn",
-      Origin: "https://jwxt.hbut.edu.cn",
     },
   };
 

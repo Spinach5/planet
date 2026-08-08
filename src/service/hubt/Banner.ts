@@ -1,8 +1,9 @@
+import { HBUT_WWW_BASE } from "@/config/api";
 import axios from "axios";
 import cacheManager from "../../utils/cache";
 
 const CACHE_KEY = "bannerImages";
-const BANNER_URL = "https://www.hbut.edu.cn/";
+const BANNER_URL = `${HBUT_WWW_BASE}/`;
 
 /**
  * Extract banner image URLs from HBUT homepage HTML.
@@ -19,7 +20,8 @@ function extractBannerImages(html: string): string[] {
     if (!src) continue;
 
     // Skip icons, logos, backgrounds, and internal CMS placeholders
-    if (/icon|logo|avatar|_bg|bg_|qr-?code|wechat|wx-?code/i.test(src)) continue;
+    if (/icon|logo|avatar|_bg|bg_|qr-?code|wechat|wx-?code/i.test(src))
+      continue;
     // Skip virtual_attach_file (CMS internal, may require auth)
     if (/virtual_attach_file/i.test(src)) continue;
 
@@ -29,7 +31,7 @@ function extractBannerImages(html: string): string[] {
     if (isImageFile) {
       const fullUrl = src.startsWith("http")
         ? src
-        : `https://www.hbut.edu.cn${src.startsWith("/") ? "" : "/"}${src}`;
+        : `${HBUT_WWW_BASE}${src.startsWith("/") ? "" : "/"}${src}`;
       if (!images.includes(fullUrl)) images.push(fullUrl);
     }
 

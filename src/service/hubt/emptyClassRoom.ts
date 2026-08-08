@@ -16,8 +16,6 @@ async function _fetchHtml(): Promise<string> {
       const response = await hbutRequest.get(API_PATH, {
         headers: {
           "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
-          Referer: "https://jwxt.hbut.edu.cn",
-          Origin: "https://jwxt.hbut.edu.cn",
         },
         responseType: "text",
       });
@@ -129,13 +127,10 @@ export async function getEmptyClassRoom(
     {
       headers: {
         "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
-        Referer: "https://jwxt.hbut.edu.cn",
-        Origin: "https://jwxt.hbut.edu.cn",
       },
     },
   );
 
-   
   const json: Record<string, unknown> =
     typeof response.data === "string"
       ? (JSON.parse(response.data) as Record<string, unknown>)
@@ -146,7 +141,7 @@ export async function getEmptyClassRoom(
   }
 
   // Taro project reads json.results (not json.data) — see getEmptyClassRoom.js
-   
+
   const raw = json.results as Array<Record<string, unknown>> | undefined;
   return extractEmpytClassRoom(raw ?? []);
 }

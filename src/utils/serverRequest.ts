@@ -1,8 +1,6 @@
+import { SERVER_BASE } from "@/config/api";
 import userManager from "@/service/userInfo";
 import axios from "axios";
-
-const SERVER_BASE =
-  process.env.EXPO_PUBLIC_SERVER_BASE ?? "https://spinach.cc.cd";
 
 interface ApiResponse<T = unknown> {
   success: boolean;

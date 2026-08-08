@@ -12,8 +12,6 @@ export async function getXhid(): Promise<string> {
   const loginConfig = {
     headers: {
       'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
-      Referer: 'https://jwxt.hbut.edu.cn',
-      Origin: 'https://jwxt.hbut.edu.cn',
     },
   };
 

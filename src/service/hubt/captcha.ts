@@ -1,11 +1,9 @@
 /* eslint-disable */
+import { CAPTCHA_BASE, HBUT_BASE, SERVER_BASE } from "@/config/api";
 import CryptoJS from "crypto-js";
 
-const SERVER_BASE =
-  process.env.EXPO_PUBLIC_SERVER_BASE ?? "https://spinach.cc.cd";
-const CAPTCHA_BASE = "https://captcha.chaoxing.com/captcha";
 const CAPTCHA_ID = "fdHguSojgSJag5B74ij8Bu8ZAzWlNgXM";
-const REFERER = "https://jwxt.hbut.edu.cn";
+const REFERER = HBUT_BASE;
 const REFERER_LOGIN = REFERER + "/admin/login";
 
 function uuid4(): string {
@@ -152,7 +150,7 @@ export async function solveCaptcha(): Promise<{
         CAPTCHA_BASE + "/check/verification/result?" + checkParams.toString(),
         {
           credentials: "include",
-          headers: { Host: "captcha.chaoxing.com", Referer: REFERER + "/" },
+          headers: { Host: new URL(CAPTCHA_BASE).host, Referer: REFERER + "/" },
         },
       );
       const checkText = await checkResp.text();

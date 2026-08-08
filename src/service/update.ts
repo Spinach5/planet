@@ -1,3 +1,4 @@
+import { GITEE_BASE } from "@/config/api";
 import { runtimeLogger } from "@/utils/runtimeLogger";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Application from "expo-application";
@@ -11,7 +12,7 @@ const GITEE_CONFIG = {
   repo: "planet",
 };
 
-const RELEASES_URL = `https://gitee.com/api/v5/repos/${GITEE_CONFIG.owner}/${GITEE_CONFIG.repo}/releases/latest`;
+const RELEASES_URL = `${GITEE_BASE}/api/v5/repos/${GITEE_CONFIG.owner}/${GITEE_CONFIG.repo}/releases/latest`;
 
 const CACHED_APK_KEY = "cached_apk_v2";
 const CHECK_CACHE_KEY = "update_check_cache_v2";

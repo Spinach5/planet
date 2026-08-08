@@ -1,7 +1,14 @@
 // Books API — matches Taro src/service/hbut/book.js
-import { serverGet, serverPost, serverPut, serverDelete, serverUpload } from "@/utils/serverRequest";
-import { withCache } from "@/service/utils";
+import { SERVER_BASE } from "@/config/api";
 import userManager from "@/service/userInfo";
+import { withCache } from "@/service/utils";
+import {
+    serverDelete,
+    serverGet,
+    serverPost,
+    serverPut,
+    serverUpload,
+} from "@/utils/serverRequest";
 
 export interface BookItem {
   id: number;
@@ -34,7 +41,9 @@ function normalizeBook(b: Record<string, unknown>): BookItem {
   }
 
   const currentUserId = userManager.getServerUserId();
-  const isPublisher = !!(currentUserId && String(b.user_id) === String(currentUserId));
+  const isPublisher = !!(
+    currentUserId && String(b.user_id) === String(currentUserId)
+  );
 
   return {
     id: (b.id ?? b.book_id ?? 0) as number,
@@ -59,12 +68,21 @@ function normalizeBook(b: Record<string, unknown>): BookItem {
 }
 
 export const getBookList = withCache(
-  async (_forceRefresh = false): Promise<{ books: BookItem[]; total: number }> => {
-    const res = await serverGet<Array<Record<string, unknown>>>("/api/v1/books", { page: "1", pageSize: "200" });
+  async (
+    _forceRefresh = false,
+  ): Promise<{ books: BookItem[]; total: number }> => {
+    const res = await serverGet<Array<Record<string, unknown>>>(
+      "/api/v1/books",
+      { page: "1", pageSize: "200" },
+    );
     const books = (res.data ?? []).map(normalizeBook);
     return { books, total: books.length };
   },
-  { cacheKey: "v1_books", ttl: 5 * 60 * 1000, resultValidator: (r) => !!r.books },
+  {
+    cacheKey: "v1_books",
+    ttl: 5 * 60 * 1000,
+    resultValidator: (r) => !!r.books,
+  },
 );
 
 export const getBookCategories = withCache(
@@ -73,7 +91,11 @@ export const getBookCategories = withCache(
     const cats = (res.data ?? []).filter((c) => c !== "全部");
     return ["全部", ...cats];
   },
-  { cacheKey: "v1_book_categories", ttl: 5 * 60 * 1000, resultValidator: (r) => r.length > 0 },
+  {
+    cacheKey: "v1_book_categories",
+    ttl: 5 * 60 * 1000,
+    resultValidator: (r) => r.length > 0,
+  },
 );
 
 export async function getBookDetail(id: number): Promise<BookItem> {
@@ -93,19 +115,33 @@ function getAuthParams(): Record<string, unknown> {
   };
 }
 
-export async function createBook(data: Record<string, unknown>): Promise<{ success: boolean; id?: number; message?: string }> {
-  const res = await serverPost<{ success: boolean; id?: number; message?: string }>("/api/v1/books", { ...data, ...getAuthParams() });
+export async function createBook(
+  data: Record<string, unknown>,
+): Promise<{ success: boolean; id?: number; message?: string }> {
+  const res = await serverPost<{
+    success: boolean;
+    id?: number;
+    message?: string;
+  }>("/api/v1/books", { ...data, ...getAuthParams() });
   if (res.success) void getBookList.invalidate();
   return res;
 }
 
-export async function updateBook(id: number, data: Record<string, unknown>): Promise<{ success: boolean; message?: string }> {
-  const res = await serverPut<{ success: boolean; message?: string }>(`/api/v1/books/${id}`, { ...data, ...getAuthParams() });
+export async function updateBook(
+  id: number,
+  data: Record<string, unknown>,
+): Promise<{ success: boolean; message?: string }> {
+  const res = await serverPut<{ success: boolean; message?: string }>(
+    `/api/v1/books/${id}`,
+    { ...data, ...getAuthParams() },
+  );
   if (res.success) void getBookList.invalidate();
   return res;
 }
 
-export async function toggleWantBook(id: number): Promise<{ want_count: number; wanted: boolean }> {
+export async function toggleWantBook(
+  id: number,
+): Promise<{ want_count: number; wanted: boolean }> {
   const res = await serverPost<{ want_count: number; wanted: boolean }>(
     `/api/v1/books/${id}/want`,
     getAuthParams(),
@@ -114,7 +150,9 @@ export async function toggleWantBook(id: number): Promise<{ want_count: number; 
   return res.data;
 }
 
-export async function deleteBook(id: number): Promise<{ success: boolean; message?: string }> {
+export async function deleteBook(
+  id: number,
+): Promise<{ success: boolean; message?: string }> {
   const res = await serverDelete(
     `/api/v1/books/${id}`,
     getAuthParams() as Record<string, string>,
@@ -132,6 +170,6 @@ export async function uploadBookImage(
   // Resolve relative path to full URL
   const url = res.data.url.startsWith("http")
     ? res.data.url
-    : `https://spinach.cc.cd${res.data.url}`;
+    : `${SERVER_BASE}${res.data.url}`;
   return { url };
 }

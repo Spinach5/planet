@@ -26,9 +26,7 @@ import {
 } from "react-native";
 import { ActivityIndicator } from "react-native-paper";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-
-const ISBN_BASE = process.env.EXPO_PUBLIC_ISBN_BASE ?? "https://data.isbn.work";
-const ISBN_KEY = process.env.EXPO_PUBLIC_ISBN_KEY ?? "";
+import { ISBN_BASE, ISBN_KEY } from "@/config/api";
 
 type AuthState = "checking" | "ok" | "need-login" | "need-register";
 

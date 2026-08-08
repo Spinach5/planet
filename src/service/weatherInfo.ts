@@ -1,5 +1,6 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import { WEATHER_API_URL, WEATHER_GEO_URL, WEATHER_IP_URL } from "@/config/api";
 import { runtimeLogger } from "@/utils/runtimeLogger";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
 // WMO weather code → [description, icon]
 const WMO_CODE_MAP: Record<number, [string, string]> = {
@@ -139,7 +140,11 @@ class WeatherManager {
   }
 
   getCurrentArea() {
-    return { city: this.city, locality: this.locality, province: this.province };
+    return {
+      city: this.city,
+      locality: this.locality,
+      province: this.province,
+    };
   }
 
   get24HourForecast() {
@@ -149,7 +154,10 @@ class WeatherManager {
     const now = new Date();
     let start = 0;
     for (let i = 0; i < time.length; i++) {
-      if (new Date(time[i]) >= now) { start = i; break; }
+      if (new Date(time[i]) >= now) {
+        start = i;
+        break;
+      }
     }
     const result: Array<{
       time: string;
@@ -187,18 +195,21 @@ class WeatherManager {
   }
 
   /** IP geolocation */
-  private async getLocationByIP(): Promise<{ latitude: number; longitude: number }> {
+  private async getLocationByIP(): Promise<{
+    latitude: number;
+    longitude: number;
+  }> {
     // ipwhois — free, no key, returns JSON
-    const resp = await fetch("https://ipwho.is/");
+    const resp = await fetch(WEATHER_IP_URL);
     const text = await resp.text();
     let data: Record<string, unknown>;
     try {
       data = JSON.parse(text) as Record<string, unknown>;
     } catch {
-      throw new Error("IP定位返回非JSON: " + text.slice(0, 100));
+      throw new Error(`IP定位返回非JSON: ${text.slice(0, 100)}`);
     }
     if (!data.success) {
-      throw new Error("IP定位API失败: " + String(data.message ?? ""));
+      throw new Error(`IP定位API失败: ${String(data.message ?? "")}`);
     }
     const lat = data.latitude as number;
     const lon = data.longitude as number;
@@ -209,16 +220,17 @@ class WeatherManager {
   }
 
   /** Reverse geocode */
-  private async getArea(lat: number, lon: number): Promise<{
+  private async getArea(
+    lat: number,
+    lon: number,
+  ): Promise<{
     province: string;
     city: string;
     locality: string;
   }> {
-    const url =
-      "https://api.bigdatacloud.net/data/reverse-geocode-client" +
-      "?latitude=" + String(lat) +
-      "&longitude=" + String(lon) +
-      "&localityLanguage=zh-Hans";
+    const url = `${WEATHER_GEO_URL}?latitude=${String(lat)}&longitude=${String(
+      lon,
+    )}&localityLanguage=zh-Hans`;
     const resp = await fetch(url);
     const text = await resp.text();
     let data: Record<string, string>;
@@ -237,23 +249,23 @@ class WeatherManager {
   /** Fetch weather from Open-Meteo */
   private async getWeather(lat: number, lon: number): Promise<WeatherData> {
     const url =
-      "https://api.open-meteo.com/v1/forecast" +
-      "?latitude=" + String(lat) +
-      "&longitude=" + String(lon) +
-      "&daily=weather_code,temperature_2m_max,temperature_2m_min" +
-      "&hourly=precipitation_probability,weather_code,temperature_2m" +
-      "&current=temperature_2m,relative_humidity_2m,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,precipitation,pressure_msl" +
-      "&timezone=Asia/Shanghai&past_days=1";
+      `${WEATHER_API_URL 
+      }?latitude=${String(lat)}&longitude=${String(
+        lon,
+      )}&daily=weather_code,temperature_2m_max,temperature_2m_min` +
+      `&hourly=precipitation_probability,weather_code,temperature_2m` +
+      `&current=temperature_2m,relative_humidity_2m,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,precipitation,pressure_msl` +
+      `&timezone=Asia/Shanghai&past_days=1`;
     const resp = await fetch(url);
     const text = await resp.text();
     let data: Record<string, unknown>;
     try {
       data = JSON.parse(text) as Record<string, unknown>;
     } catch {
-      throw new Error("天气API返回非JSON: " + text.slice(0, 100));
+      throw new Error(`天气API返回非JSON: ${text.slice(0, 100)}`);
     }
     if (data.error) {
-      throw new Error("天气API错误: " + String(data.reason ?? ""));
+      throw new Error(`天气API错误: ${String(data.reason ?? "")}`);
     }
     return data as WeatherData;
   }
@@ -280,7 +292,10 @@ class WeatherManager {
       this.latitude = lat;
       this.longitude = lon;
       this.locationSource = "ip";
-      runtimeLogger.info("Weather", "IP定位成功: " + String(lat) + ", " + String(lon));
+      runtimeLogger.info(
+        "Weather",
+        `IP定位成功: ${String(lat)}, ${String(lon)}`,
+      );
     } catch (e) {
       runtimeLogger.warn("Weather", "IP定位失败，使用默认坐标", e);
       lat = 30.48;
@@ -296,7 +311,10 @@ class WeatherManager {
       this.province = area.province;
       this.city = area.city;
       this.locality = area.locality;
-      runtimeLogger.info("Weather", "区域解析成功: " + area.province + " " + area.city);
+      runtimeLogger.info(
+        "Weather",
+        `区域解析成功: ${area.province} ${area.city}`,
+      );
     } catch (e) {
       runtimeLogger.warn("Weather", "区域解析失败", e);
     }
@@ -325,6 +343,9 @@ class WeatherManager {
 export const weatherManager = new WeatherManager();
 void weatherManager.loadFromCache();
 
-export function getWeatherInfo(code: number): { description: string; icon: string } {
+export function getWeatherInfo(code: number): {
+  description: string;
+  icon: string;
+} {
   return WeatherManager.getWeatherInfo(code);
 }
