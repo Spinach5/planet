@@ -1,17 +1,18 @@
-import { useCallback, useRef, useState } from "react";
 import {
-  cacheApk,
-  cancelDownload,
-  checkUpdate,
-  cleanupFiles,
-  downloadUpdate,
-  extractApkIfNeeded,
-  getCachedApkPath,
-  installApk,
-  openInstallPermissionSettings,
-  type CheckResult,
+    cacheApk,
+    cancelDownload,
+    checkUpdate,
+    cleanupFiles,
+    downloadUpdate,
+    extractApkIfNeeded,
+    getCachedApkPath,
+    installApk,
+    openInstallPermissionSettings,
+    type CheckResult,
 } from "@/service/update";
+import { SignatureMismatchError } from "@/service/update/signing";
 import { runtimeLogger } from "@/utils/runtimeLogger";
+import { useCallback, useRef, useState } from "react";
 
 export type UpdateStep =
   | "idle"
@@ -28,6 +29,9 @@ export function useAppUpdate() {
   const [downloadStatus, setDownloadStatus] = useState("");
   const [updateInfo, setUpdateInfo] = useState<CheckResult | null>(null);
   const [errorMessage, setErrorMessage] = useState("");
+  const [signatureConflict, setSignatureConflict] = useState(false);
+  const [signatureConflictIsDebug, setSignatureConflictIsDebug] =
+    useState(false);
 
   const updateInfoRef = useRef<CheckResult | null>(null);
 
@@ -68,6 +72,14 @@ export function useAppUpdate() {
           await installApk(cachedPath);
           return;
         } catch (installErr) {
+          // 签名冲突：展示专用引导弹窗（下载后必然再次冲突，无需回退下载）
+          if (installErr instanceof SignatureMismatchError) {
+            setErrorMessage(installErr.message);
+            setSignatureConflictIsDebug(installErr.isDebugBuild);
+            setSignatureConflict(true);
+            setStep("idle");
+            return;
+          }
           runtimeLogger.warn(
             "Update",
             "[useAppUpdate] cached install failed, fall back to download",
@@ -76,9 +88,7 @@ export function useAppUpdate() {
           await cleanupFiles();
           if (!info.downloadUrl) {
             const msg =
-              installErr instanceof Error
-                ? installErr.message
-                : "安装失败";
+              installErr instanceof Error ? installErr.message : "安装失败";
             setErrorMessage(msg);
             setStep("error");
             return;
@@ -121,6 +131,15 @@ export function useAppUpdate() {
       const msg = err instanceof Error ? err.message : "更新失败";
       runtimeLogger.error("Update", "[useAppUpdate] update failed", err);
 
+      // 签名冲突：展示专用引导弹窗，不进入通用错误分支
+      if (err instanceof SignatureMismatchError) {
+        setErrorMessage(msg);
+        setSignatureConflictIsDebug(err.isDebugBuild);
+        setSignatureConflict(true);
+        setStep("idle");
+        return;
+      }
+
       if (msg.includes("cancel") || msg.includes("取消")) {
         setStep("hasUpdate");
         return;
@@ -138,6 +157,7 @@ export function useAppUpdate() {
     setDownloadProgress(0);
     setDownloadStatus("");
     setErrorMessage("");
+    setSignatureConflict(false);
   }, []);
 
   const handleRetry = useCallback(() => {
@@ -153,6 +173,11 @@ export function useAppUpdate() {
     setErrorMessage("");
     setDownloadProgress(0);
     setDownloadStatus("");
+    setSignatureConflict(false);
+  }, []);
+
+  const handleCloseSignatureConflict = useCallback(() => {
+    setSignatureConflict(false);
   }, []);
 
   return {
@@ -161,11 +186,14 @@ export function useAppUpdate() {
     downloadStatus,
     updateInfo,
     errorMessage,
+    signatureConflict,
+    signatureConflictIsDebug,
     checkUpdate: handleCheck,
     startUpdate: handleStartUpdate,
     cancelUpdate: handleCancel,
     retry: handleRetry,
     openPermissionSettings: handleOpenPermissionSettings,
     reset: handleReset,
+    closeSignatureConflict: handleCloseSignatureConflict,
   };
 }

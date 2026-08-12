@@ -1,4 +1,9 @@
 import { GITEE_BASE } from "@/config/api";
+import {
+    recordApkSignature,
+    SignatureMismatchError,
+    verifySignature,
+} from "@/service/update/signing";
 import { runtimeLogger } from "@/utils/runtimeLogger";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Application from "expo-application";
@@ -423,6 +428,28 @@ export async function installApk(apkPath: string): Promise<void> {
       `[installApk] APK too small: ${String(fileSize)} bytes`,
     );
     throw new Error("APK 文件损坏");
+  }
+
+  // 签名一致性校验：已安装版本签名与升级包不一致时，覆盖安装必然失败
+  //（Android 报「已安装了签名冲突的应用」），提前拦截并给出引导
+  try {
+    const result = await verifySignature(apkPath);
+    if (result.matched === false) {
+      runtimeLogger.error(
+        "Update",
+        `[installApk] signature mismatch: installed=${String(result.installedSig)} apk=${result.apkSig?.fingerprint ?? "unknown"}`,
+      );
+      throw new SignatureMismatchError(
+        "签名不一致：新版本与已安装版本的签名不同，无法覆盖安装。请卸载旧版本后重试，或将旧版本升级到兼容的新版本。",
+        result.apkSig?.isDebug ?? false,
+      );
+    }
+    // 无参考签名（首次使用本机制）或校验一致：记录本次 APK 签名作为后续参考
+    await recordApkSignature(apkPath);
+  } catch (err) {
+    if (err instanceof SignatureMismatchError) throw err;
+    // 解析失败等非阻塞问题：不阻断安装，仅记录日志
+    runtimeLogger.warn("Update", "[installApk] signature check skipped", err);
   }
 
   const contentUri = await getContentUri(apkPath);

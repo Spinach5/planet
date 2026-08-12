@@ -24,6 +24,8 @@ taro/
 
 # Android signing (credentials — do not commit)
 **/keystore.properties
+# keystore 源文件保留在仓库中（密码通过环境变量提供，keystore 单独无意义）
+!keystores/planet-release-key.keystore
 
 # Metro
 .metro-health-check*

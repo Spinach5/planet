@@ -1,5 +1,6 @@
 import { Loading } from "@/components/base/Loading";
 import { MaterialIcon } from "@/components/base/MaterialIcon";
+import { SignatureConflictDialog } from "@/components/business/SignatureConflictDialog";
 import { UpdateDialog } from "@/components/business/UpdateDialog";
 import { HeadStatus } from "@/components/layout/HeadStatus";
 import { ThemedText } from "@/components/themed/ThemedText";
@@ -21,14 +22,14 @@ import { LinearGradient } from "expo-linear-gradient";
 import { router, Stack } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import {
-  Alert,
-  Modal,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  Text,
-  TouchableOpacity,
-  View,
+    Alert,
+    Modal,
+    ScrollView,
+    StyleSheet,
+    Switch,
+    Text,
+    TouchableOpacity,
+    View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -532,6 +533,15 @@ export default function SettingsPage() {
         }}
         onOpenPermissionSettings={() => {
           appUpdate.openPermissionSettings();
+        }}
+      />
+
+      <SignatureConflictDialog
+        visible={appUpdate.signatureConflict}
+        isDebugBuild={appUpdate.signatureConflictIsDebug}
+        message={appUpdate.errorMessage}
+        onClose={() => {
+          appUpdate.closeSignatureConflict();
         }}
       />
 

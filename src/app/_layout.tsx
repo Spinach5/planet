@@ -1,12 +1,17 @@
-import { Stack } from 'expo-router';
-import { PaperProvider, MD3DarkTheme, MD3LightTheme } from 'react-native-paper';
-import { ToastProvider } from '@/utils/toast';
-import { ThemeSettingsProvider, useAppColorScheme } from '@/hooks/use-theme-settings';
-import { Colors } from '@/constants/theme';
-import { runtimeLogger } from '@/utils/runtimeLogger';
+import { Colors } from "@/constants/theme";
+import {
+    ThemeSettingsProvider,
+    useAppColorScheme,
+} from "@/hooks/use-theme-settings";
+import { recordInstalledSignature } from "@/service/update/signing";
+import { runtimeLogger } from "@/utils/runtimeLogger";
+import { ToastProvider } from "@/utils/toast";
+import { Stack } from "expo-router";
+import { useEffect } from "react";
+import { MD3DarkTheme, MD3LightTheme, PaperProvider } from "react-native-paper";
 
 // Log app startup
-runtimeLogger.info('App', '应用启动');
+runtimeLogger.info("App", "应用启动");
 
 /** Custom Material Design 3 theme based on our brand colors */
 const customLightTheme = {
@@ -51,7 +56,12 @@ const customDarkTheme = {
 
 function AppContent() {
   const colorScheme = useAppColorScheme();
-  const isDark = colorScheme === 'dark';
+  const isDark = colorScheme === "dark";
+
+  // 首次启动记录已安装 app 签名（存量用户兼容，供更新签名校验降级使用）
+  useEffect(() => {
+    void recordInstalledSignature();
+  }, []);
 
   return (
     <PaperProvider theme={isDark ? customDarkTheme : customLightTheme}>
@@ -61,8 +71,8 @@ function AppContent() {
           <Stack.Screen
             name="login"
             options={{
-              presentation: 'modal',
-              animation: 'slide_from_bottom',
+              presentation: "modal",
+              animation: "slide_from_bottom",
             }}
           />
         </Stack>

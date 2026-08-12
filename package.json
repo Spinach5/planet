@@ -38,6 +38,7 @@
     "expo-symbols": "~56.0.6",
     "expo-system-ui": "~56.0.5",
     "expo-web-browser": "~56.0.5",
+    "expo-signature-info": "file:modules/expo-signature-info",
     "fflate": "^0.8.3",
     "globals": "^17.7.0",
     "husky": "^9.1.7",

@@ -1,0 +1,12 @@
+{
+  "name": "expo-signature-info",
+  "version": "0.1.0",
+  "description": "获取已安装应用与 APK 文件的签名信息（SHA-256 指纹 / 证书 DN / 有效期）",
+  "main": "index.ts",
+  "keywords": [
+    "expo",
+    "signature",
+    "apk"
+  ],
+  "license": "MIT"
+}

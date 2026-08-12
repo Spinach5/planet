@@ -3061,6 +3061,9 @@ expo-sharing@^56.0.18:
     "@expo/config-types" "^56.0.6"
     "@expo/plist" "^0.7.0"
 
+"expo-signature-info@file:modules/expo-signature-info":
+  version "0.1.0"
+
 expo-splash-screen@~56.0.10:
   version "56.0.10"
   resolved "https://registry.npmmirror.com/expo-splash-screen/-/expo-splash-screen-56.0.10.tgz"
