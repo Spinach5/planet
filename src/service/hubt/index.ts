@@ -12,3 +12,4 @@ export { getTimeTable } from './GetTimeTable';
 export { getXhid } from './GetXhid';
 export { getTrainPlan } from './trainPlan';
 export { getCourseProperty } from './getCourseProperty';
+export { getNoticeFilterOptions, getNoticeList } from './notification';

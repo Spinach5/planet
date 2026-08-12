@@ -15,4 +15,7 @@ export const st = StyleSheet.create({
     fontSize: 14,
     paddingVertical: 0,
   },
+  clearBtn: {
+    padding: 2,
+  },
 });

@@ -20,6 +20,7 @@ const ALWAYS_VISIBLE: GridEntry[] = [
   { url: "/empty-room", icon: "door-open", text: "空教室" },
   { url: "/plan", icon: "arrange-bring-forward", text: "培养方案" },
   { url: "/muyu", icon: "instrument-triangle", text: "电子木鱼" },
+  { url: "/notification", icon: "bell-outline", text: "通知" },
 ];
 
 const TOGGLEABLE: Array<GridEntry & { key: string }> = [

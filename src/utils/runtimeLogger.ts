@@ -1,6 +1,6 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
-type LogLevel = 'DEBUG' | 'INFO' | 'WARN' | 'ERROR';
+type LogLevel = "DEBUG" | "INFO" | "WARN" | "ERROR";
 
 interface LogEntry {
   level: LogLevel;
@@ -9,7 +9,7 @@ interface LogEntry {
 }
 
 const MAX_LOGS = 500;
-const STORAGE_KEY = 'runtime_logs';
+const STORAGE_KEY = "runtime_logs";
 
 class RuntimeLogger {
   private logs: LogEntry[] = [];
@@ -22,7 +22,9 @@ class RuntimeLogger {
       if (raw) {
         this.logs = JSON.parse(raw) as LogEntry[];
       }
-    } catch { /* ignore */ }
+    } catch {
+      /* ignore */
+    }
     this.initialized = true;
   }
 
@@ -30,25 +32,52 @@ class RuntimeLogger {
     try {
       const trimmed = this.logs.slice(-MAX_LOGS);
       await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(trimmed));
-    } catch { /* ignore */ }
+    } catch {
+      /* ignore */
+    }
   }
 
-  private log(level: LogLevel, module: string, message: string, error?: unknown): void {
-    const time = new Date().toLocaleTimeString('zh-CN', { hour12: false });
-    const errMsg = error instanceof Error ? error.message : '';
-    const fullMsg = `[${module}] ${message}${errMsg ? ` - ${errMsg}` : ''}`;
+  private log(
+    level: LogLevel,
+    module: string,
+    message: string,
+    detail?: unknown,
+  ): void {
+    const time = new Date().toLocaleTimeString("zh-CN", { hour12: false });
+    let detailStr = "";
+    if (detail instanceof Error) {
+      detailStr = detail.message;
+    } else if (detail !== undefined && detail !== null) {
+      try {
+        detailStr =
+          typeof detail === "string" ? detail : JSON.stringify(detail);
+      } catch {
+        detailStr = "[non-serializable]";
+      }
+    }
+    const fullMsg = `[${module}] ${message}${detailStr ? ` - ${detailStr}` : ""}`;
     const entry: LogEntry = { level, message: fullMsg, time };
     this.logs.push(entry);
     if (this.logs.length > MAX_LOGS) this.logs = this.logs.slice(-MAX_LOGS);
     void this.save();
   }
 
-  debug(module: string, message: string, error?: unknown): void { this.log('DEBUG', module, message, error); }
-  info(module: string, message: string, error?: unknown): void { this.log('INFO', module, message, error); }
-  warn(module: string, message: string, error?: unknown): void { this.log('WARN', module, message, error); }
-  error(module: string, message: string, error?: unknown): void { this.log('ERROR', module, message, error); }
+  debug(module: string, message: string, error?: unknown): void {
+    this.log("DEBUG", module, message, error);
+  }
+  info(module: string, message: string, error?: unknown): void {
+    this.log("INFO", module, message, error);
+  }
+  warn(module: string, message: string, error?: unknown): void {
+    this.log("WARN", module, message, error);
+  }
+  error(module: string, message: string, error?: unknown): void {
+    this.log("ERROR", module, message, error);
+  }
 
-  getLogs(): LogEntry[] { return [...this.logs]; }
+  getLogs(): LogEntry[] {
+    return [...this.logs];
+  }
 
   async clear(): Promise<void> {
     this.logs = [];

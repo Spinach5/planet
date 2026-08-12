@@ -1,4 +1,4 @@
-import { View, TextInput, type ViewStyle, type TextStyle } from 'react-native';
+import { View, TextInput, TouchableOpacity, type ViewStyle, type TextStyle } from 'react-native';
 import { MaterialIcon } from '@/components/base/MaterialIcon';
 import { useTheme } from '@/hooks/use-theme';
 import { st } from './index.style';
@@ -14,6 +14,8 @@ interface SearchBarProps {
   onSubmit?: (text: string) => void;
   /** Show search icon (default: true) */
   showIcon?: boolean;
+  /** Clear button handler. When provided, a × button shows when value is non-empty */
+  onClear?: () => void;
   /** Container style */
   style?: ViewStyle;
   /** Input text style */
@@ -31,6 +33,7 @@ export function SearchBar({
   placeholder = '搜索',
   onSubmit,
   showIcon = true,
+  onClear,
   style,
   inputStyle,
   variant = 'surface',
@@ -55,6 +58,11 @@ export function SearchBar({
         onSubmitEditing={onSubmit ? () => onSubmit(value) : undefined}
         returnKeyType="search"
       />
+      {onClear && value ? (
+        <TouchableOpacity onPress={onClear} hitSlop={8} style={st.clearBtn}>
+          <MaterialIcon name="close-circle" size={16} color="#999" />
+        </TouchableOpacity>
+      ) : null}
     </View>
   );
 }
