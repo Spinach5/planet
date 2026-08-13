@@ -8,6 +8,8 @@ import {
     getCachedApkPath,
     installApk,
     openInstallPermissionSettings,
+    UpdateChecksumError,
+    UpdatePackageError,
     type CheckResult,
 } from "@/service/update";
 import { SignatureMismatchError } from "@/service/update/signing";
@@ -114,19 +116,23 @@ export function useAppUpdate() {
           setDownloadProgress(pct);
           setDownloadStatus(status);
         },
+        {
+          checksum: info.checksum,
+          expectedSize: info.expectedSize,
+        },
       );
 
       setStep("extracting");
       setDownloadStatus("正在解压安装包...");
-      const apkPath = await extractApkIfNeeded(downloadedPath);
+      const extracted = await extractApkIfNeeded(downloadedPath);
 
       if (info.remoteVersion) {
-        await cacheApk(apkPath, info.remoteVersion);
+        await cacheApk(extracted.apkPath, info.remoteVersion, extracted.md5);
       }
 
       setStep("installing");
       setDownloadStatus("正在调起安装器...");
-      await installApk(apkPath);
+      await installApk(extracted.apkPath);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "更新失败";
       runtimeLogger.error("Update", "[useAppUpdate] update failed", err);
@@ -145,6 +151,11 @@ export function useAppUpdate() {
         return;
       }
 
+      // 下载/解压产物损坏：清理残留文件，重试时走全新下载流程
+      if (err instanceof UpdateChecksumError || err instanceof UpdatePackageError) {
+        void cleanupFiles();
+      }
+
       setErrorMessage(msg);
       setStep("error");
     }
@@ -161,8 +172,15 @@ export function useAppUpdate() {
   }, []);
 
   const handleRetry = useCallback(() => {
-    void handleCheck(true);
-  }, [handleCheck]);
+    // 已确认存在更新时重试走下载/安装流程（覆盖校验失败后的重新下载），
+    // 否则重新检查更新
+    const info = updateInfoRef.current;
+    if (info?.hasUpdate && info.downloadUrl) {
+      void handleStartUpdate();
+    } else {
+      void handleCheck(true);
+    }
+  }, [handleCheck, handleStartUpdate]);
 
   const handleOpenPermissionSettings = useCallback(() => {
     void openInstallPermissionSettings();

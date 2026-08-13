@@ -34,6 +34,12 @@ export function UpdateDialog({
     errorMessage.includes("permission") ||
     errorMessage.includes("Permission");
 
+  const isPackageError =
+    errorMessage.includes("损坏") ||
+    errorMessage.includes("校验") ||
+    errorMessage.includes("不存在") ||
+    errorMessage.includes("重新下载");
+
   const visible =
     step === "hasUpdate" ||
     step === "downloading" ||
@@ -147,7 +153,9 @@ export function UpdateDialog({
                     style={[s.btn, s.btnPrimary]}
                     onPress={onRetry}
                   >
-                    <Text style={s.btnPrimaryText}>重试</Text>
+                    <Text style={s.btnPrimaryText}>
+                      {isPackageError ? "重新下载" : "重试"}
+                    </Text>
                   </TouchableOpacity>
                 )}
               </View>

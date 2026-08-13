@@ -15,6 +15,7 @@ export default tseslint.config(
       "node_modules/**",
       "assets/**",
       "src/app-example/**",
+      "plugins/**",
       "eslint.config.js",
     ],
   },

@@ -102,17 +102,105 @@ module.exports = function withAndroidSigning(config) {
         }
       }
 
-      // 2. 强制 release buildType 使用 release 签名（防御：防止 prebuild 生成的
-      //    build.gradle 又把 release 指回 debug 签名）。
-      //    从 `release {` 锚定非贪婪匹配，跳过块内注释行后再替换 signingConfig。
-      content = content.replace(
-        /release\s*\{[\s\S]*?signingConfig signingConfigs\.debug/,
-        (match) =>
-          match.replace(
-            /signingConfig signingConfigs\.debug/,
-            "signingConfig signingConfigs.release",
-          ),
-      );
+      // 2. 修正 buildTypes 中 debug/release 的签名指向。
+      //    旧实现用全文件非贪婪正则从第一个 `release {` 开始匹配，会把
+      //    signingConfigs 块里刚插入的 `release {` 当作锚点，误替换到
+      //    buildTypes.debug 的 signingConfig 行，最终得到 debug→release、
+      //    release→debug 的错位配置（release 包被 debug 密钥签名）。
+      //    这里先截取 buildTypes { ... } 块，再对其中的 debug/release 子块
+      //    做独立的括号配对截取与替换，避免跨块误替换。
+      const buildTypesStart = content.indexOf("buildTypes {");
+      if (buildTypesStart !== -1) {
+        const extractBlock = (src, anchor) => {
+          const start = src.indexOf(anchor);
+          if (start === -1) return null;
+          let braceCount = 0;
+          let p = start;
+          for (; p < src.length; p++) {
+            if (src[p] === "{") braceCount++;
+            else if (src[p] === "}") {
+              braceCount--;
+              if (braceCount === 0) break;
+            }
+          }
+          if (p >= src.length) return null;
+          return { start, end: p + 1 };
+        };
+
+        const setSigningConfig = (block, from, to) => {
+          if (block.includes(`signingConfig signingConfigs.${to}`)) {
+            return block;
+          }
+          if (!block.includes(`signingConfig signingConfigs.${from}`)) {
+            return block;
+          }
+          return block.replace(
+            `signingConfig signingConfigs.${from}`,
+            `signingConfig signingConfigs.${to}`,
+          );
+        };
+
+        const buildTypesEnd = (() => {
+          let braceCount = 1;
+          let pos = buildTypesStart + "buildTypes {".length;
+          while (pos < content.length && braceCount > 0) {
+            if (content[pos] === "{") braceCount++;
+            if (content[pos] === "}") braceCount--;
+            pos++;
+          }
+          return braceCount === 0 ? pos : -1;
+        })();
+
+        if (buildTypesEnd !== -1) {
+          const range = {
+            start: buildTypesStart,
+            end: buildTypesEnd,
+          };
+          let next = content;
+
+          // release 块：debug 签名 → release 签名
+          const releaseBlock = extractBlock(
+            content.substring(range.start, range.end),
+            "release {",
+          );
+          if (releaseBlock) {
+            const absStart = range.start + releaseBlock.start;
+            const absEnd = range.start + releaseBlock.end;
+            const fixed = setSigningConfig(
+              content.substring(absStart, absEnd),
+              "debug",
+              "release",
+            );
+            next =
+              content.substring(0, absStart) +
+              fixed +
+              content.substring(absEnd);
+          }
+
+          // debug 块：防御性修复历史错误运行留下的 release 签名 → debug 签名
+          const debugBlock = extractBlock(
+            next.substring(range.start, range.end),
+            "debug {",
+          );
+          if (debugBlock) {
+            const absStart = range.start + debugBlock.start;
+            const absEnd = range.start + debugBlock.end;
+            const fixed = setSigningConfig(
+              next.substring(absStart, absEnd),
+              "release",
+              "debug",
+            );
+            next = next.substring(0, absStart) + fixed + next.substring(absEnd);
+          }
+
+          if (next !== content) {
+            content = next;
+            console.log(
+              "[android-signing] buildTypes signingConfig corrected",
+            );
+          }
+        }
+      }
 
       // 3. versionCode 自动递增：从 build.gradle 中的 versionName 计算常量，
       //    避免每次发版忘记递增 versionCode 导致覆盖安装被拒绝

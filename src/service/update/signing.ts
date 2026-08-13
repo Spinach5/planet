@@ -2,13 +2,16 @@
  * 签名校验模块 — 下载安装前检测签名一致性
  *
  * - 已安装 app 签名：优先原生模块（expo-signature-info）实时获取，降级 AsyncStorage 缓存
- * - APK 签名：纯 JS 解析（v1 META-INF/*.RSA / v2 APK Signing Block），提取 X.509 证书
+ * - APK 签名：优先原生模块（PackageManager.getPackageArchiveInfo，流式、无内存压力），
+ *   降级纯 JS 解析（v1 META-INF/*.RSA / v2 APK Signing Block），提取 X.509 证书
  * - 指纹：证书 DER 编码的 SHA-256（与 apksigner/keytool 输出的 SHA-256 digest 一致）
  */
 import { runtimeLogger } from "@/utils/runtimeLogger";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as FileSystem from "expo-file-system";
+import { getApkSignature as getApkSignatureNative } from "expo-signature-info";
 import { getInstalledAppSignature } from "expo-signature-info";
+import { sha256Hex } from "@/service/update/hash";
 
 const SIGNATURE_CACHE_KEY = "installed_app_signature_v1";
 
@@ -45,105 +48,8 @@ export class SignatureMismatchError extends Error {
   }
 }
 
-// ==================== SHA-256（纯 JS） ====================
-
-const K256 = [
-  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1,
-  0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3,
-  0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786,
-  0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
-  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147,
-  0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13,
-  0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
-  0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
-  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a,
-  0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208,
-  0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
-];
-
-function rotr(x: number, n: number): number {
-  return ((x >>> n) | (x << (32 - n))) >>> 0;
-}
-
-function sha256Hex(bytes: Uint8Array): string {
-  const bitLen = bytes.length * 8;
-  // 填充：0x80 + 若干 0x00 + 8 字节大端位长，使总长对齐 64 字节
-  let paddedLen = bytes.length + 1 + 8;
-  paddedLen += (64 - (paddedLen % 64)) % 64;
-  const padded = new Uint8Array(paddedLen);
-  padded.set(bytes);
-  padded[bytes.length] = 0x80;
-  // 写入 64 位位长（APK < 512MB，高 32 位恒为 0）
-  for (let i = 0; i < 4; i++) {
-    padded[paddedLen - 4 + i] = (bitLen >>> ((3 - i) * 8)) & 0xff;
-  }
-
-  let h0 = 0x6a09e667;
-  let h1 = 0xbb67ae85;
-  let h2 = 0x3c6ef372;
-  let h3 = 0xa54ff53a;
-  let h4 = 0x510e527f;
-  let h5 = 0x9b05688c;
-  let h6 = 0x1f83d9ab;
-  let h7 = 0x5be0cd19;
-
-  const w = new Uint32Array(64);
-  for (let i = 0; i < paddedLen; i += 64) {
-    for (let t = 0; t < 16; t++) {
-      const j = i + t * 4;
-      w[t] =
-        ((padded[j] << 24) |
-          (padded[j + 1] << 16) |
-          (padded[j + 2] << 8) |
-          padded[j + 3]) >>>
-        0;
-    }
-    for (let t = 16; t < 64; t++) {
-      const s0 = rotr(w[t - 15], 7) ^ rotr(w[t - 15], 18) ^ (w[t - 15] >>> 3);
-      const s1 = rotr(w[t - 2], 17) ^ rotr(w[t - 2], 19) ^ (w[t - 2] >>> 10);
-      w[t] = (w[t - 16] + s0 + w[t - 7] + s1) >>> 0;
-    }
-
-    let a = h0;
-    let b = h1;
-    let c = h2;
-    let d = h3;
-    let e = h4;
-    let f = h5;
-    let g = h6;
-    let h = h7;
-
-    for (let t = 0; t < 64; t++) {
-      const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
-      const ch = (e & f) ^ (~e & g);
-      const temp1 = (h + S1 + ch + K256[t] + w[t]) >>> 0;
-      const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
-      const maj = (a & b) ^ (a & c) ^ (b & c);
-      const temp2 = (S0 + maj) >>> 0;
-      h = g;
-      g = f;
-      f = e;
-      e = (d + temp1) >>> 0;
-      d = c;
-      c = b;
-      b = a;
-      a = (temp1 + temp2) >>> 0;
-    }
-
-    h0 = (h0 + a) >>> 0;
-    h1 = (h1 + b) >>> 0;
-    h2 = (h2 + c) >>> 0;
-    h3 = (h3 + d) >>> 0;
-    h4 = (h4 + e) >>> 0;
-    h5 = (h5 + f) >>> 0;
-    h6 = (h6 + g) >>> 0;
-    h7 = (h7 + h) >>> 0;
-  }
-
-  return [h0, h1, h2, h3, h4, h5, h6, h7]
-    .map((x) => (x >>> 0).toString(16).padStart(8, "0"))
-    .join("");
-}
+// ==================== SHA-256 ====================
+// 统一使用 ./hash.ts 中的实现（一次性 sha256Hex + 流式 fileSha256Hex）
 
 // ==================== ASN.1 DER 解析（最小实现） ====================
 
@@ -368,7 +274,13 @@ async function extractV1Cert(bytes: Uint8Array): Promise<Uint8Array | null> {
   const fflate = await import("fflate");
   let unzipped: Record<string, Uint8Array>;
   try {
-    unzipped = fflate.unzipSync(bytes);
+    // 只解压 META-INF 下的签名文件，避免把整个 APK（上百 MB）解压进内存
+    unzipped = fflate.unzipSync(bytes, {
+      filter: (file) =>
+        file.name.startsWith("META-INF/") &&
+        /\.(rsa|dsa|ec|der)$/i.test(file.name) &&
+        !file.name.toUpperCase().endsWith(".SF"),
+    });
   } catch {
     return null;
   }
@@ -447,12 +359,32 @@ function extractV2Cert(bytes: Uint8Array): Uint8Array | null {
 
 /**
  * 获取 APK 文件的签名信息
- * 依次尝试 v1（META-INF/*.RSA）与 v2（APK Signing Block），
+ *
+ * 优先走原生模块（PackageManager.getPackageArchiveInfo，流式读取签名块，
+ * 不占用 JS 内存）；原生不可用时降级纯 JS 解析。
  * 文件不存在或无法解析返回 null
  */
 export async function getApkSignature(
   apkPath: string,
 ): Promise<SignatureInfo | null> {
+  // 1. 原生优先：对 100MB+ 的 APK 不会像 bytesSync 一样整包读入 JS 内存
+  try {
+    const nativeSig = await getApkSignatureNative(apkPath);
+    if (nativeSig?.fingerprint) {
+      return {
+        fingerprint: nativeSig.fingerprint,
+        certificateDN: nativeSig.certificateDN,
+        validFrom: nativeSig.validFrom,
+        validTo: nativeSig.validTo,
+        isDebug: nativeSig.certificateDN.includes("Android Debug"),
+      };
+    }
+  } catch (err) {
+    runtimeLogger.warn("Signing", "[getApkSignature] native failed", err);
+  }
+
+  // 2. 纯 JS 降级：v1（META-INF/*.RSA）+ v2（APK Signing Block）
+  //    注意：此路径会把整个 APK 读入内存，仅在原生模块不可用时使用
   try {
     const file = new FileSystem.File(apkPath);
     if (!file.exists) return null;
@@ -462,7 +394,7 @@ export async function getApkSignature(
     if (!cert) return null;
     return buildSignatureInfo(cert);
   } catch (err) {
-    runtimeLogger.warn("Signing", "[getApkSignature] failed", err);
+    runtimeLogger.warn("Signing", "[getApkSignature] JS fallback failed", err);
     return null;
   }
 }
