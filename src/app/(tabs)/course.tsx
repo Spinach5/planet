@@ -1,5 +1,6 @@
 import DetailModal, { type DetailItem } from "@/components/base/DetailModal";
 import { MaterialIcon } from "@/components/base/MaterialIcon";
+import { LoginPrompt } from "@/components/business/LoginPrompt";
 import { ThemedText } from "@/components/themed/ThemedText";
 import { useTheme } from "@/hooks/use-theme";
 import { getAllSchedule } from "@/service/hubt/AllSchedule";
@@ -767,11 +768,7 @@ export default function CourseScreen() {
           style={st.gradient}
         >
           <SafeAreaView style={st.safeArea} edges={["top"]}>
-            <View style={st.center}>
-              <ThemedText style={st.loadText} themeColor="textSecondary">
-                请先登录
-              </ThemedText>
-            </View>
+            <LoginPrompt />
           </SafeAreaView>
         </LinearGradient>
       </View>

@@ -2,6 +2,7 @@ import { MaterialIcon } from "@/components/base/MaterialIcon";
 import { EmptyState } from "@/components/business/EmptyState";
 import { GradientScreen } from "@/components/business/GradientScreen";
 import { ListSkeleton } from "@/components/business/ListSkeleton";
+import { LoginPrompt } from "@/components/business/LoginPrompt";
 import { PageHeader } from "@/components/business/PageHeader";
 import { RetryView } from "@/components/business/RetryView";
 import { SearchBar } from "@/components/business/SearchBar";
@@ -440,7 +441,7 @@ export default function NotificationPage() {
       <Stack.Screen options={{ headerShown: false }} />
       <GradientScreen header={<PageHeader title="通知" />}>
         {!isLoggedIn ? (
-          <EmptyState icon="bell-outline" text="请先登录" />
+          <LoginPrompt />
         ) : (
           <>
             {/* 筛选区 */}

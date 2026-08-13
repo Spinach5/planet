@@ -2,6 +2,7 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
 import DetailModal, { type DetailItem } from "@/components/base/DetailModal";
 import { MaterialIcon } from "@/components/base/MaterialIcon";
+import { LoginPrompt } from "@/components/business/LoginPrompt";
 import { ThemedText } from "@/components/themed/ThemedText";
 import { ThemedView } from "@/components/themed/ThemedView";
 import { useTheme } from "@/hooks/use-theme";
@@ -368,9 +369,7 @@ export default function PlanScreen() {
               </TouchableOpacity>
               <Text style={styles.headerTitle}>培养方案</Text>
             </View>
-            <View style={styles.center}>
-              <ThemedText style={styles.notLoginText}>请先登录</ThemedText>
-            </View>
+            <LoginPrompt />
           </SafeAreaView>
         </LinearGradient>
       </ThemedView>
@@ -468,15 +467,6 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: "700",
     color: "#ffffff",
-  },
-  center: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  notLoginText: {
-    fontSize: 16,
-    color: "#999",
   },
   filterBar: {
     flexDirection: "column",

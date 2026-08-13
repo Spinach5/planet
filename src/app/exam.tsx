@@ -1,5 +1,6 @@
 import { HeadStatus } from "@/components/layout/HeadStatus";
 import { MaterialIcon } from "@/components/base/MaterialIcon";
+import { LoginPrompt } from "@/components/business/LoginPrompt";
 import { ThemedText } from "@/components/themed/ThemedText";
 import { ThemedView } from "@/components/themed/ThemedView";
 import { useTheme } from "@/hooks/use-theme";
@@ -140,16 +141,7 @@ export default function ExamPage() {
           </View>
 
           {!isLoggedIn ? (
-            <View style={styles.empty}>
-              <MaterialIcon
-                name="account-alert"
-                size={48}
-                color={theme.textSecondary}
-              />
-              <ThemedText style={styles.emptyText} themeColor="textSecondary">
-                请先登录
-              </ThemedText>
-            </View>
+            <LoginPrompt />
           ) : (
             <>
               <View style={styles.semesterBar}>
