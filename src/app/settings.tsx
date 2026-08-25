@@ -427,6 +427,25 @@ export default function SettingsPage() {
                 color={theme.textSecondary}
               />
             </TouchableOpacity>
+            <View
+              style={[s.divider, { backgroundColor: theme.backgroundElement }]}
+            />
+            <TouchableOpacity
+              style={s.row}
+              onPress={() => router.push("/settings/config")}
+            >
+              <View style={s.rowLeft}>
+                <ThemedText style={s.rowLabel}>应用配置</ThemedText>
+                <ThemedText style={s.rowDesc} themeColor="textSecondary">
+                  管理教务接口配置源
+                </ThemedText>
+              </View>
+              <MaterialIcon
+                name="chevron-right"
+                size={16}
+                color={theme.textSecondary}
+              />
+            </TouchableOpacity>
           </View>
           <View
             style={[s.group, { backgroundColor: theme.surface, marginTop: 12 }]}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": "1.0.0",
+  "activeSchoolId": "hbut",
+  "entries": [
+    {
+      "schoolId": "hbut",
+      "version": "1.0.0",
+      "configPath": "schools/hbut-school.json",
+      "sha256": "",
+      "publishedAt": "2026-08-25T00:00:00.000Z"
+    }
+  ]
+}

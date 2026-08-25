@@ -1,0 +1,61 @@
+{
+  "schemaVersion": "1.0.0",
+  "schoolId": "whu",
+  "name": "武汉大学（演示）",
+  "baseUrl": "https://jwxt.whu.edu.cn",
+  "authStrategy": "cookie-rsa-captcha",
+  "semesterFormat": "^\\d{4}-\\d{4}-\\d$",
+  "endpoints": [
+    {
+      "name": "schedule",
+      "method": "GET",
+      "pathTemplate": "/student/courseTable?semester={semester}&stuId={xhid}",
+      "params": [
+        { "name": "semester", "source": "args", "required": true },
+        { "name": "xhid", "source": "session", "required": true }
+      ],
+      "headers": {
+        "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8"
+      },
+      "statusCheck": {
+        "httpCodes": [200],
+        "bizRule": { "key": "ret", "okValue": 0 }
+      },
+      "responseAdapter": "json-ret",
+      "transforms": [
+        { "op": "stripHtml", "fields": ["courseName"], "mode": "list" }
+      ],
+      "fieldMapping": {
+        "courseName": { "to": "kcmc" },
+        "credit": { "to": "xf" },
+        "teacher": { "to": "tmc" }
+      },
+      "cache": {
+        "ttl": 1800000,
+        "keyTemplate": "All_COURSE_{semester}",
+        "group": "schedule:"
+      }
+    },
+    {
+      "name": "xhid",
+      "method": "GET",
+      "pathTemplate": "/student/info",
+      "params": [],
+      "headers": {
+        "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8"
+      },
+      "statusCheck": {
+        "httpCodes": [200],
+        "bizRule": { "key": "ret", "okValue": 0 }
+      },
+      "responseAdapter": "json-ret",
+      "cache": {
+        "ttl": 0,
+        "keyTemplate": "xhid"
+      }
+    }
+  ],
+  "cache": {
+    "defaultTtl": 300000
+  }
+}

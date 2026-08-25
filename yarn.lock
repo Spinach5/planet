@@ -2917,6 +2917,11 @@ expo-device@~56.0.4:
   dependencies:
     ua-parser-js "^0.7.33"
 
+expo-document-picker@~56.0.4:
+  version "56.0.4"
+  resolved "https://registry.npmjs.org/expo-document-picker/-/expo-document-picker-56.0.4.tgz#ee80925f6dc212622fd6fd9846784774ea4b1d15"
+  integrity sha512-75Apf74XNkYYohObIH19VZw42xpe0gmEnPccuzGXKVAzlvTYCfibSgW17F+6vt4paOfZEnAoZ1QFZM6dmaujRA==
+
 expo-file-system@~56.0.8:
   version "56.0.8"
   resolved "https://registry.npmmirror.com/expo-file-system/-/expo-file-system-56.0.8.tgz"
