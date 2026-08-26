@@ -15,8 +15,9 @@ import { configManager } from "@/service/adapter/config/ConfigManager";
 import { ConfigError } from "@/service/adapter/errors";
 import userManager from "@/service/userInfo";
 import { runtimeLogger } from "@/utils/runtimeLogger";
-import { getCaptchaSolver, runLoginSteps } from "./LoginPipeline";
-import "./builtinSolvers"; // 副作用：注册内置 chaoxing-slide 验证码求解器
+import { runLoginSteps } from "./LoginPipeline";
+import { getCaptchaPlugin } from "@/service/captcha";
+import "@/service/captcha/plugins"; // 副作用：注册内置验证码插件（组合根）
 import type { LoginTransport, StepDeps } from "./LoginPipeline";
 import type { AuthParams, AuthStrategy, RequestConfig, SessionBag } from "../types";
 import type {
@@ -62,13 +63,13 @@ export class CookieSessionAuth implements AuthStrategy {
     }
   }
 
-  /** 组装默认步骤执行依赖（可被测试注入的传输层保留，其余用真实工具与求解器注册表）。 */
+  /** 组装默认步骤执行依赖（可被测试注入的传输层保留，其余用真实工具与验证码插件注册表）。 */
   private buildDeps(): StepDeps {
     return {
       transport: this.transport,
       clearCookies: clearHbutCookies,
       encrypt: encryptPassword,
-      getCaptchaSolver,
+      getCaptchaPlugin,
     };
   }
 
@@ -140,14 +141,23 @@ function synthesizeSteps(auth: AuthConfig): LoginStep[] {
   });
 
   if (auth.captcha?.type === "chaoxing-slide") {
+    const options: Record<string, unknown> = {
+      captchaId: auth.captcha.captchaId,
+    };
+    if (auth.captcha.baseUrl !== undefined) {
+      options.baseUrl = auth.captcha.baseUrl;
+    }
+    if (auth.captcha.aiSolveUrl !== undefined) {
+      options.aiSolveUrl = auth.captcha.aiSolveUrl;
+    }
+    if (auth.captcha.referer !== undefined) {
+      options.referer = auth.captcha.referer;
+    }
     steps.push({
       id: "captcha",
       op: "solveCaptcha",
       provider: "chaoxing-slide",
-      captchaId: auth.captcha.captchaId,
-      baseUrl: auth.captcha.baseUrl,
-      aiSolveUrl: auth.captcha.aiSolveUrl,
-      referer: auth.captcha.referer,
+      options,
       output: "validate",
       optional: true,
     });

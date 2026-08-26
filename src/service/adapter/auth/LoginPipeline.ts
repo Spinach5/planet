@@ -7,6 +7,7 @@
  */
 import { ConfigError } from "@/service/adapter/errors";
 import { runtimeLogger } from "@/utils/runtimeLogger";
+import type { CaptchaPlugin } from "@/service/captcha";
 import type {
   LoginBodyParam,
   LoginFailureRule,
@@ -46,43 +47,8 @@ export interface StepDeps {
   clearCookies: () => Promise<void>;
   /** loginEncrypt：rsa 时按公钥加密，none 时明文透传由 encryptPassword 步骤处理 */
   encrypt: (password: string, publicKey?: string) => string;
-  /** 验证码求解器注册表查找：未知 provider 返回 undefined，由执行器抛 ConfigError */
-  getCaptchaSolver: (provider: string) => CaptchaSolver | undefined;
-}
-
-/** 验证码求解器参数（协议族可变化维度，全部可选、缺省沿用各实现默认值） */
-export interface CaptchaSolverOptions {
-  captchaId?: string;
-  baseUrl?: string;
-  aiSolveUrl?: string;
-  referer?: string;
-}
-
-/** 验证码求解结果 */
-export interface CaptchaSolveResult {
-  success: boolean;
-  validate?: string;
-}
-
-/** 验证码求解器：按 provider 名注册，由配置驱动选择；协议实现（MD5/JSONP 等）留在求解器内 */
-export type CaptchaSolver = (
-  options?: CaptchaSolverOptions,
-) => Promise<CaptchaSolveResult>;
-
-/** 验证码求解器注册表：provider 名 → 求解实现（新协议族新增实现并注册一行即可） */
-const captchaSolvers = new Map<string, CaptchaSolver>();
-
-/** 注册验证码求解器（内置 "chaoxing-slide" 见 AuthStrategies 模块加载时注册）。 */
-export function registerCaptchaSolver(
-  provider: string,
-  solver: CaptchaSolver,
-): void {
-  captchaSolvers.set(provider, solver);
-}
-
-/** 按 provider 名取求解器；未注册返回 undefined。 */
-export function getCaptchaSolver(provider: string): CaptchaSolver | undefined {
-  return captchaSolvers.get(provider);
+  /** 验证码插件注册表查找：未知 provider 返回 undefined，由执行器抛 ConfigError */
+  getCaptchaPlugin: (provider: string) => CaptchaPlugin | undefined;
 }
 
 /** 原子步骤执行器：按 op 注册；无返回值，产出写入 ctx.values */
@@ -245,18 +211,15 @@ const stepExecutors = new Map<LoginStep["op"], StepExecutor>([
       if (step.op !== "solveCaptcha") {
         throw new ConfigError("步骤执行器类型不匹配");
       }
-      const solver = deps.getCaptchaSolver(step.provider);
-      if (!solver) {
-        throw new ConfigError(`未知验证码求解器: ${step.provider}`);
+      const plugin = deps.getCaptchaPlugin(step.provider);
+      if (!plugin) {
+        throw new ConfigError(`未知验证码插件: ${step.provider}`);
       }
-      const result = await solver({
-        captchaId: step.captchaId,
-        baseUrl: step.baseUrl,
-        aiSolveUrl: step.aiSolveUrl,
-        referer: step.referer,
-      });
-      if (result.success && result.validate) {
-        ctx.values[step.output] = result.validate;
+      const options = step.options ?? {};
+      plugin.validateOptions?.(options);
+      const result = await plugin.solve(options);
+      if (result.success && result.credential) {
+        ctx.values[step.output] = result.credential;
         return;
       }
       if (!step.optional) {

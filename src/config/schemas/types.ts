@@ -81,19 +81,15 @@ export type LoginStep =
       input: LoginValueSource;
       output: string;
     }
-  /** 验证码求解：output 为 validate 变量名；optional=true 时求解失败仍继续 */
+  /** 验证码/滑块求解：provider 指定插件，options 为插件专属参数；output 为凭证变量名；optional=true 时求解失败仍继续 */
   | {
       id: string;
       op: "solveCaptcha";
-      /** 求解器名：运行时按注册表派发（内置 "chaoxing-slide"；新协议族新增实现并注册） */
+      /** 插件唯一标识，运行时按注册表派发（内置 "chaoxing-slide"；新平台新增插件并注册） */
       provider: string;
-      captchaId: string;
-      /** 覆盖全局 CAPTCHA_BASE，缺省沿用 EXPO_PUBLIC_CAPTCHA_BASE */
-      baseUrl?: string;
-      /** AI 缺口求解服务地址：POST {shadeImage, cutoutImage} → {success, data:{x}}；缺省用自有后端 SERVER_BASE/api/captcha/solve */
-      aiSolveUrl?: string;
-      /** 发送给超星的 referer（学校登录页 URL），缺省用教务 baseUrl + /admin/login */
-      referer?: string;
+      /** 插件专属参数（自由形态，由插件 validateOptions 校验）；缺省 {} */
+      options?: Record<string, unknown>;
+      /** 求解结果（凭证）写入的变量名，供 loginRequest.body 以 step 来源引用 */
       output: string;
       optional?: boolean;
     }

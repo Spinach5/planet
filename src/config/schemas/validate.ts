@@ -307,17 +307,10 @@ function validateLoginSteps(value: unknown, path: string): void {
       }
       produced.add(encryptOutput);
     } else if (op === "solveCaptcha") {
-      // provider 为求解器名，合法性由运行时注册表判定（配置校验不感知代码注册表）
+      // provider 为插件名，合法性由运行时注册表判定（配置校验不感知代码注册表）
       checkString(st.provider, itemPath, "provider");
-      checkString(st.captchaId, itemPath, "captchaId");
-      if (st.baseUrl !== undefined && typeof st.baseUrl !== "string") {
-        fail(`${itemPath  }.baseUrl`, "baseUrl 必须是字符串");
-      }
-      if (st.aiSolveUrl !== undefined && typeof st.aiSolveUrl !== "string") {
-        fail(`${itemPath  }.aiSolveUrl`, "aiSolveUrl 必须是字符串");
-      }
-      if (st.referer !== undefined && typeof st.referer !== "string") {
-        fail(`${itemPath  }.referer`, "referer 必须是字符串");
+      if (st.options !== undefined && !isPlainObject(st.options)) {
+        fail(`${itemPath  }.options`, "options 必须是对象");
       }
       checkString(st.output, itemPath, "output");
       const captchaOutput = st.output as string;
