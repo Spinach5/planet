@@ -2,9 +2,11 @@
 import { CAPTCHA_BASE, HBUT_BASE, SERVER_BASE } from "@/config/api";
 import CryptoJS from "crypto-js";
 
-const CAPTCHA_ID = "fdHguSojgSJag5B74ij8Bu8ZAzWlNgXM";
-const REFERER = HBUT_BASE;
-const REFERER_LOGIN = REFERER + "/admin/login";
+const DEFAULT_CAPTCHA_ID = "fdHguSojgSJag5B74ij8Bu8ZAzWlNgXM";
+/** 默认发送给超星的 referer（教务登录页 URL） */
+const DEFAULT_REFERER_LOGIN = HBUT_BASE + "/admin/login";
+/** 默认 AI 缺口求解服务（自有后端） */
+const DEFAULT_AI_SOLVE_URL = SERVER_BASE + "/api/captcha/solve";
 
 function uuid4(): string {
   const arr: string[] = [];
@@ -39,9 +41,10 @@ function parseJSONP(text: string): Record<string, unknown> {
 async function callCaptchaServer(
   shadeImage: string,
   cutoutImage: string,
+  aiSolveUrl: string,
 ): Promise<number> {
   try {
-    const res = await fetch(SERVER_BASE + "/api/captcha/solve", {
+    const res = await fetch(aiSolveUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ shadeImage, cutoutImage }),
@@ -59,18 +62,33 @@ async function callCaptchaServer(
   }
 }
 
-export async function solveCaptcha(): Promise<{
+/**
+ * 求解超星滑块验证码。
+ * captchaId / baseUrl / aiSolveUrl / referer 均可由调用方按学校配置注入；未传时沿用旧默认值。
+ */
+export async function solveCaptcha(options?: {
+  captchaId?: string;
+  baseUrl?: string;
+  /** AI 缺口求解服务地址；缺省用自有后端 SERVER_BASE/api/captcha/solve */
+  aiSolveUrl?: string;
+  /** 发送给超星的 referer（学校登录页 URL）；缺省用教务 baseUrl + /admin/login */
+  referer?: string;
+}): Promise<{
   success: boolean;
   validate?: string;
 }> {
+  const captchaId = options?.captchaId ?? DEFAULT_CAPTCHA_ID;
+  const baseUrl = options?.baseUrl ?? CAPTCHA_BASE;
+  const aiSolveUrl = options?.aiSolveUrl ?? DEFAULT_AI_SOLVE_URL;
+  const referer = options?.referer ?? DEFAULT_REFERER_LOGIN;
   for (let i = 0; i < 3; i++) {
     try {
       const now = Date.now();
       console.log(`[captcha] attempt ${i + 1}: fetching config...`);
       const confUrl =
-        CAPTCHA_BASE +
+        baseUrl +
         "/get/conf?callback=cx_captcha_function&captchaId=" +
-        CAPTCHA_ID +
+        captchaId +
         "&_=" +
         String(now);
       const confResp = await fetch(confUrl, { credentials: "include" });
@@ -81,27 +99,27 @@ export async function solveCaptcha(): Promise<{
 
       const captchaKey = CryptoJS.MD5(String(t) + uuid4()).toString();
       const token =
-        CryptoJS.MD5(String(t) + CAPTCHA_ID + "slide" + captchaKey).toString() +
+        CryptoJS.MD5(String(t) + captchaId + "slide" + captchaKey).toString() +
         ":" +
         String(Number(t) + 300000);
       const iv = CryptoJS.MD5(
-        CAPTCHA_ID + "slide" + String(Date.now()) + uuid4(),
+        captchaId + "slide" + String(Date.now()) + uuid4(),
       ).toString();
 
       console.log("[captcha] fetching verification image...");
       const imgForm = new URLSearchParams({
         callback: "cx_captcha_function",
-        captchaId: CAPTCHA_ID,
+        captchaId,
         type: "slide",
         version: "1.1.20",
         captchaKey,
         token,
-        referer: REFERER_LOGIN,
+        referer,
         jcaptchaDefect: "1",
         iv,
         _: String(Date.now()),
       });
-      const imgResp = await fetch(CAPTCHA_BASE + "/get/verification/image", {
+      const imgResp = await fetch(baseUrl + "/get/verification/image", {
         method: "POST",
         credentials: "include",
         headers: {
@@ -126,7 +144,11 @@ export async function solveCaptcha(): Promise<{
         continue;
       }
 
-      const gap = await callCaptchaServer(vo.shadeImage, vo.cutoutImage);
+      const gap = await callCaptchaServer(
+        vo.shadeImage,
+        vo.cutoutImage,
+        aiSolveUrl,
+      );
       if (gap < 10) {
         console.warn(`[captcha] gap too small (${gap}), retrying`);
         continue;
@@ -135,7 +157,7 @@ export async function solveCaptcha(): Promise<{
 
       const checkParams = new URLSearchParams({
         callback: "cx_captcha_function",
-        captchaId: CAPTCHA_ID,
+        captchaId,
         type: "slide",
         token: verifyToken,
         textClickArr: '[{"x":' + String(gap) + "}]",
@@ -147,10 +169,10 @@ export async function solveCaptcha(): Promise<{
         _: String(Date.now()),
       });
       const checkResp = await fetch(
-        CAPTCHA_BASE + "/check/verification/result?" + checkParams.toString(),
+        baseUrl + "/check/verification/result?" + checkParams.toString(),
         {
           credentials: "include",
-          headers: { Host: new URL(CAPTCHA_BASE).host, Referer: REFERER + "/" },
+          headers: { Host: new URL(baseUrl).host, Referer: referer },
         },
       );
       const checkText = await checkResp.text();

@@ -3,6 +3,7 @@ import {
     ThemeSettingsProvider,
     useAppColorScheme,
 } from "@/hooks/use-theme-settings";
+import { restoreActiveSource } from "@/service/adapter/config/bootstrap";
 import { recordInstalledSignature } from "@/service/update/signing";
 import { runtimeLogger } from "@/utils/runtimeLogger";
 import { ToastProvider } from "@/utils/toast";
@@ -59,8 +60,10 @@ function AppContent() {
   const isDark = colorScheme === "dark";
 
   // 首次启动记录已安装 app 签名（存量用户兼容，供更新签名校验降级使用）
+  // 并恢复上次激活的配置源（fire-and-forget，不阻塞首屏）
   useEffect(() => {
     void recordInstalledSignature();
+    void restoreActiveSource();
   }, []);
 
   return (

@@ -141,6 +141,13 @@ export class ConfigSourceManager {
     return this.sources.find((s) => s.id === activeId);
   }
 
+  /** 读取当前激活的配置源 id（未激活返回 undefined）。 */
+  async getActiveSourceId(): Promise<string | undefined> {
+    await this.ensureLoaded();
+    const activeId = await AsyncStorage.getItem(STORAGE_KEY_ACTIVE);
+    return activeId ?? undefined;
+  }
+
   /** 重新下载某配置源的最新配置（更新版本号）。 */
   async refreshSource(id: string): Promise<ConfigSource> {
     await this.ensureLoaded();

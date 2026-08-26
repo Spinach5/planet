@@ -8,6 +8,121 @@ export type AuthType = "cookie-rsa-captcha" | "jwt-bearer" | "oauth";
 
 export type ResponseAdapterKind = "json-ret" | "html-regex" | "xml" | "csv";
 
+/** 密码加密规格 */
+export type PasswordEncryptSpec =
+  | { type: "rsa"; publicKey: string }
+  | { type: "none" };
+
+/** 验证码规格（缺省或 type='none' 表示无验证码） */
+export type CaptchaSpec =
+  | {
+      type: "chaoxing-slide";
+      captchaId: string;
+      /** 覆盖全局 CAPTCHA_BASE，缺省沿用 EXPO_PUBLIC_CAPTCHA_BASE */
+      baseUrl?: string;
+      /** AI 缺口求解服务地址：POST {shadeImage, cutoutImage} → {success, data:{x}}；缺省用自有后端 SERVER_BASE/api/captcha/solve */
+      aiSolveUrl?: string;
+      /** 发送给超星的 referer（学校登录页 URL），缺省用教务 baseUrl + /admin/login */
+      referer?: string;
+    }
+  | { type: "none" };
+
+/** 登录成功判定 */
+export type LoginSuccessSpec =
+  | { type: "http-redirect"; redirectRange?: [number, number] }
+  | { type: "biz-rule"; bizRule: { key: string; okValue: string | number } };
+
+/** 登录失败判定（业务码提取友好错误文案，如「密码输入错误」） */
+export interface LoginFailureRule {
+  key: string;
+  notOkValue: string | number;
+  messageKey?: string;
+}
+
+/** 登录请求规格（cookie-rsa-captcha / jwt-bearer 登录端点） */
+export interface LoginEndpointSpec {
+  method: "POST";
+  pathTemplate: string;
+  /** 请求体参数：username/password 来自 args，vcode/rememberMe 等为常量 */
+  params: ParamSpec[];
+  /** 密码参数名（缺省 'password'），发送前由策略按 password 规格加密 */
+  passwordField?: string;
+  success: LoginSuccessSpec;
+  /** 失败时业务码判定（可选），用于「密码错误」等提示 */
+  failureRule?: LoginFailureRule;
+}
+
+/** 登录步骤的取值来源：从入参 / 前置步骤产出 / 常量取值 */
+export type LoginValueSource =
+  | { source: "args"; key: string } // 初始入参（username / password）
+  | { source: "step"; from: string } // 前置步骤 output 写入的变量名
+  | { source: "constant"; value: string | number | boolean };
+
+/** 登录请求体单个字段：name 为表单字段名，value 为取值来源 */
+export interface LoginBodyParam {
+  name: string;
+  value: LoginValueSource;
+  required?: boolean;
+  /** 值为空（undefined/null/""）时不发送该字段（如 jcaptchaCode） */
+  omitEmpty?: boolean;
+}
+
+/** 登录步骤（可辨识联合，按 op 分派执行） */
+export type LoginStep =
+  /** 清 Cookie（无输入/输出，副作用） */
+  | { id: string; op: "clearCookies" }
+  /** 密码加密：input 为明文来源，output 为密文变量名 */
+  | {
+      id: string;
+      op: "encryptPassword";
+      algorithm: "rsa" | "none";
+      /** algorithm === "rsa" 时必填 */
+      publicKey?: string;
+      input: LoginValueSource;
+      output: string;
+    }
+  /** 验证码求解：output 为 validate 变量名；optional=true 时求解失败仍继续 */
+  | {
+      id: string;
+      op: "solveCaptcha";
+      /** 求解器名：运行时按注册表派发（内置 "chaoxing-slide"；新协议族新增实现并注册） */
+      provider: string;
+      captchaId: string;
+      /** 覆盖全局 CAPTCHA_BASE，缺省沿用 EXPO_PUBLIC_CAPTCHA_BASE */
+      baseUrl?: string;
+      /** AI 缺口求解服务地址：POST {shadeImage, cutoutImage} → {success, data:{x}}；缺省用自有后端 SERVER_BASE/api/captcha/solve */
+      aiSolveUrl?: string;
+      /** 发送给超星的 referer（学校登录页 URL），缺省用教务 baseUrl + /admin/login */
+      referer?: string;
+      output: string;
+      optional?: boolean;
+    }
+  /** 提交登录请求（含成功/失败判定，与响应强耦合） */
+  | {
+      id: string;
+      op: "loginRequest";
+      method: "POST";
+      pathTemplate: string;
+      headers?: Record<string, string>;
+      body: LoginBodyParam[];
+      success: LoginSuccessSpec;
+      failureRule?: LoginFailureRule;
+      /** 可选：把解析后的响应（或响应体）写入上下文，供后续步骤使用 */
+      output?: string;
+    };
+
+/** 学校级认证/登录配置 */
+export interface AuthConfig {
+  /** 认证策略类型（选择 AuthStrategy 实现） */
+  strategy: AuthType;
+  /** 登录步骤序列（首选）：存在时直接按序执行 */
+  steps?: LoginStep[];
+  /** ↓ 兼容糖（deprecated）：与 steps 二选一，等价于固定四步的简写（见 synthesizeSteps） */
+  login?: LoginEndpointSpec;
+  password?: PasswordEncryptSpec;
+  captcha?: CaptchaSpec;
+}
+
 export interface SchoolConfig {
   /** 配置 schema 版本，用于向前兼容（semver） */
   schemaVersion: string;
@@ -17,8 +132,10 @@ export interface SchoolConfig {
   name: string;
   /** 教务系统 baseUrl（覆盖 EXPO_PUBLIC_HBUT_BASE 的默认值） */
   baseUrl: string;
-  /** 认证策略 */
+  /** 认证策略（兼容字段，与 auth.strategy 保持一致；auth 存在时以 auth.strategy 为准） */
   authStrategy: AuthType;
+  /** 登录/认证详细配置（可选，向后兼容旧配置源） */
+  auth?: AuthConfig;
   /** 学期格式正则，用于校验 semester 参数 */
   semesterFormat: string;
   /** 接口级配置 */

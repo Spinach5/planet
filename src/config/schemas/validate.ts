@@ -3,7 +3,7 @@
  * 结构 + 必填 + 类型校验，校验失败抛出带路径信息的错误。
  * 注：校验外部输入的未知结构是动态场景，`no-unsafe-*` / `no-base-to-string` 等规则在此豁免。
  */
-/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-base-to-string, @typescript-eslint/restrict-template-expressions, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return */
+/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-base-to-string, @typescript-eslint/restrict-template-expressions */
 import type { EndpointConfig, SchoolConfig } from "./types";
 
 /** 校验错误，携带配置中的出错路径 */
@@ -168,6 +168,304 @@ function validateEndpoint(value: unknown, path: string): void {
   }
 }
 
+const LOGIN_STEP_OPS = new Set([
+  "clearCookies",
+  "encryptPassword",
+  "solveCaptcha",
+  "loginRequest",
+]);
+
+/** 校验登录成功判定（http-redirect / biz-rule 二选一）。 */
+function validateLoginSuccess(value: unknown, path: string): void {
+  if (!isPlainObject(value)) fail(path, "success 必须是对象");
+  const success = value;
+  if (success.type === "http-redirect") {
+    if (success.redirectRange !== undefined) {
+      const range = success.redirectRange;
+      if (
+        !Array.isArray(range) ||
+        range.length !== 2 ||
+        typeof range[0] !== "number" ||
+        typeof range[1] !== "number" ||
+        range[0] >= range[1]
+      ) {
+        fail(`${path  }.redirectRange`, "redirectRange 必须为两个递增数字");
+      }
+    }
+  } else if (success.type === "biz-rule") {
+    const rule = success.bizRule;
+    if (!isPlainObject(rule) || typeof rule.key !== "string") {
+      fail(`${path  }.bizRule`, "bizRule 必须包含字符串 key");
+    }
+    if (rule.okValue === undefined) {
+      fail(`${path  }.bizRule.okValue`, "bizRule 必须提供 okValue");
+    }
+  } else {
+    fail(path, `非法成功判定类型 "${String(success.type)}"`);
+  }
+}
+
+/** 校验登录失败判定（可选）。 */
+function validateFailureRule(value: unknown, path: string): void {
+  if (!isPlainObject(value)) fail(path, "failureRule 必须是对象");
+  const rule = value;
+  if (typeof rule.key !== "string") {
+    fail(`${path  }.key`, "failureRule 必须包含字符串 key");
+  }
+  if (rule.notOkValue === undefined) {
+    fail(`${path  }.notOkValue`, "failureRule 必须提供 notOkValue");
+  }
+  if (rule.messageKey !== undefined && typeof rule.messageKey !== "string") {
+    fail(`${path  }.messageKey`, "messageKey 必须是字符串");
+  }
+}
+
+/** 校验登录取值来源（args / step / constant 三分支）。 */
+function validateLoginValueSource(value: unknown, path: string): void {
+  if (!isPlainObject(value)) fail(path, "取值来源必须是对象");
+  const src = value;
+  if (src.source === "args") {
+    checkString(src.key, path, "key");
+  } else if (src.source === "step") {
+    checkString(src.from, path, "from");
+  } else if (src.source === "constant") {
+    if (src.value === undefined) {
+      fail(`${path  }.value`, "constant 来源必须提供 value");
+    }
+  } else {
+    fail(`${path  }.source`, `非法取值来源 "${String(src.source)}"`);
+  }
+}
+
+/** 校验登录请求体单个字段。 */
+function validateLoginBodyParam(value: unknown, path: string): void {
+  if (!isPlainObject(value)) fail(path, "请求体字段必须是对象");
+  const param = value;
+  checkString(param.name, path, "name");
+  validateLoginValueSource(param.value, `${path  }.value`);
+  if (param.required !== undefined && typeof param.required !== "boolean") {
+    fail(`${path  }.required`, "required 必须是布尔值");
+  }
+  if (param.omitEmpty !== undefined && typeof param.omitEmpty !== "boolean") {
+    fail(`${path  }.omitEmpty`, "omitEmpty 必须是布尔值");
+  }
+}
+
+/**
+ * 校验登录步骤序列（steps）。
+ * op 分派校验 + 拓扑顺序（step 来源只能引用前置步骤的 output）+ output 变量名唯一。
+ */
+function validateLoginSteps(value: unknown, path: string): void {
+  if (!Array.isArray(value) || value.length === 0) {
+    fail(path, "steps 必须是非空数组");
+  }
+  const ids = new Set<string>();
+  const produced = new Set<string>();
+  // step 来源引用检查：from 必须指向「位置在前」的步骤已产出的 output
+  const checkSourceRef = (src: unknown, srcPath: string): void => {
+    if (isPlainObject(src) && src.source === "step") {
+      const from = src.from;
+      if (typeof from !== "string") return; // 结构错误已在上层报
+      if (!produced.has(from)) {
+        fail(srcPath, `引用了未定义或后置的变量 "${from}"`);
+      }
+    }
+  };
+
+  value.forEach((step, index) => {
+    const itemPath = `${path}[${index}]`;
+    if (!isPlainObject(step)) fail(itemPath, "步骤必须是对象");
+    const st = step;
+    checkString(st.id, itemPath, "id");
+    const id = st.id as string;
+    if (ids.has(id)) {
+      fail(`${itemPath  }.id`, `步骤 id 重复: ${id}`);
+    }
+    ids.add(id);
+
+    const op = st.op;
+    if (typeof op !== "string" || !LOGIN_STEP_OPS.has(op)) {
+      fail(`${itemPath  }.op`, `未知登录步骤操作 "${String(op)}"`);
+    }
+
+    if (op === "clearCookies") {
+      // 无输入/输出，无额外必填
+    } else if (op === "encryptPassword") {
+      const algorithm = st.algorithm;
+      if (algorithm !== "rsa" && algorithm !== "none") {
+        fail(`${itemPath  }.algorithm`, `非法加密算法 "${String(algorithm)}"`);
+      }
+      if (algorithm === "rsa") {
+        checkString(st.publicKey, itemPath, "publicKey");
+      }
+      validateLoginValueSource(st.input, `${itemPath  }.input`);
+      checkSourceRef(st.input, `${itemPath  }.input`);
+      checkString(st.output, itemPath, "output");
+      const encryptOutput = st.output as string;
+      if (produced.has(encryptOutput)) {
+        fail(`${itemPath  }.output`, `output 变量名重复: ${encryptOutput}`);
+      }
+      produced.add(encryptOutput);
+    } else if (op === "solveCaptcha") {
+      // provider 为求解器名，合法性由运行时注册表判定（配置校验不感知代码注册表）
+      checkString(st.provider, itemPath, "provider");
+      checkString(st.captchaId, itemPath, "captchaId");
+      if (st.baseUrl !== undefined && typeof st.baseUrl !== "string") {
+        fail(`${itemPath  }.baseUrl`, "baseUrl 必须是字符串");
+      }
+      if (st.aiSolveUrl !== undefined && typeof st.aiSolveUrl !== "string") {
+        fail(`${itemPath  }.aiSolveUrl`, "aiSolveUrl 必须是字符串");
+      }
+      if (st.referer !== undefined && typeof st.referer !== "string") {
+        fail(`${itemPath  }.referer`, "referer 必须是字符串");
+      }
+      checkString(st.output, itemPath, "output");
+      const captchaOutput = st.output as string;
+      if (produced.has(captchaOutput)) {
+        fail(`${itemPath  }.output`, `output 变量名重复: ${captchaOutput}`);
+      }
+      produced.add(captchaOutput);
+      if (st.optional !== undefined && typeof st.optional !== "boolean") {
+        fail(`${itemPath  }.optional`, "optional 必须是布尔值");
+      }
+    } else if (op === "loginRequest") {
+      if (st.method !== "POST") {
+        fail(`${itemPath  }.method`, "登录方法必须为 POST");
+      }
+      checkString(st.pathTemplate, itemPath, "pathTemplate");
+      if (st.headers !== undefined && !isPlainObject(st.headers)) {
+        fail(`${itemPath  }.headers`, "headers 必须是对象");
+      }
+      const body = st.body;
+      if (!Array.isArray(body) || body.length === 0) {
+        fail(`${itemPath  }.body`, "body 必须是非空数组");
+      }
+      body.forEach((p, i) => {
+        const pPath = `${itemPath}.body[${i}]`;
+        validateLoginBodyParam(p, pPath);
+        checkSourceRef(p.value, `${pPath  }.value`);
+      });
+      validateLoginSuccess(st.success, `${itemPath  }.success`);
+      if (st.failureRule !== undefined) {
+        validateFailureRule(st.failureRule, `${itemPath  }.failureRule`);
+      }
+      if (st.output !== undefined) {
+        checkString(st.output, itemPath, "output");
+        const loginOutput = st.output as string;
+        if (produced.has(loginOutput)) {
+          fail(`${itemPath  }.output`, `output 变量名重复: ${loginOutput}`);
+        }
+        produced.add(loginOutput);
+      }
+    }
+  });
+}
+
+/**
+ * 校验学校级认证配置（auth 段，可选字段）。
+ * 结构 + 必填 + 类型校验，失败抛出带路径信息的 ConfigValidationError。
+ * steps 与 login+password（兼容糖）至少存在其一；返回校验后的 auth 对象（类型收窄）。
+ */
+function validateAuth(value: unknown, path: string): Record<string, unknown> {
+  if (!isPlainObject(value)) fail(path, "认证配置必须是对象");
+  const auth = value;
+  if (
+    auth.strategy !== "cookie-rsa-captcha" &&
+    auth.strategy !== "jwt-bearer" &&
+    auth.strategy !== "oauth"
+  ) {
+    fail(`${path}.strategy`, `非法认证策略 "${String(auth.strategy)}"`);
+  }
+
+  const hasSteps = auth.steps !== undefined;
+  const hasLogin = auth.login !== undefined;
+  const hasPassword = auth.password !== undefined;
+  if (!hasSteps && !(hasLogin && hasPassword)) {
+    fail(path, "登录配置必须提供 steps，或 login+password（兼容糖）");
+  }
+
+  // 登录步骤序列（首选）
+  if (hasSteps) {
+    validateLoginSteps(auth.steps, `${path}.steps`);
+  }
+
+  // 兼容糖：login 端点（可选）
+  if (hasLogin) {
+    const login = auth.login;
+    if (!isPlainObject(login)) fail(`${path}.login`, "登录配置必须是对象");
+    if (login.method !== "POST") {
+      fail(`${path}.login.method`, "登录方法必须为 POST");
+    }
+    checkString(login.pathTemplate, path, "login.pathTemplate");
+
+    const params = login.params;
+    if (!Array.isArray(params)) fail(`${path}.login.params`, "params 必须是数组");
+    params.forEach((p, i) => validateParamSpec(p, `${path}.login.params[${i}]`));
+
+    if (login.passwordField !== undefined && typeof login.passwordField !== "string") {
+      fail(`${path}.login.passwordField`, "passwordField 必须是字符串");
+    }
+    const passwordField =
+      typeof login.passwordField === "string" ? login.passwordField : "password";
+
+    // 必须存在 username 与密码参数（source === 'args'）
+    const hasUsername = params.some(
+      (p) => p.name === "username" && p.source === "args",
+    );
+    if (!hasUsername) {
+      fail(`${path}.login.params`, "缺少 username 参数（source 必须为 args）");
+    }
+    const hasPasswordParam = params.some(
+      (p) => p.name === passwordField && p.source === "args",
+    );
+    if (!hasPasswordParam) {
+      fail(
+        `${path}.login.params`,
+        `缺少密码参数 "${passwordField}"（source 必须为 args）`,
+      );
+    }
+
+    validateLoginSuccess(login.success, `${path}.login.success`);
+
+    if (login.failureRule !== undefined) {
+      validateFailureRule(login.failureRule, `${path}.login.failureRule`);
+    }
+  }
+
+  // 兼容糖：密码加密规格（可选）
+  if (hasPassword) {
+    const password = auth.password;
+    if (!isPlainObject(password)) fail(`${path}.password`, "密码加密配置必须是对象");
+    if (password.type === "rsa") {
+      checkString(password.publicKey, path, "password.publicKey");
+    } else if (password.type !== "none") {
+      fail(`${path}.password.type`, `非法密码加密类型 "${String(password.type)}"`);
+    }
+  }
+
+  // 验证码规格（可选）
+  if (auth.captcha !== undefined) {
+    const captcha = auth.captcha;
+    if (!isPlainObject(captcha)) fail(`${path}.captcha`, "验证码配置必须是对象");
+    if (captcha.type === "chaoxing-slide") {
+      checkString(captcha.captchaId, path, "captcha.captchaId");
+      if (captcha.baseUrl !== undefined && typeof captcha.baseUrl !== "string") {
+        fail(`${path}.captcha.baseUrl`, "baseUrl 必须是字符串");
+      }
+      if (captcha.aiSolveUrl !== undefined && typeof captcha.aiSolveUrl !== "string") {
+        fail(`${path}.captcha.aiSolveUrl`, "aiSolveUrl 必须是字符串");
+      }
+      if (captcha.referer !== undefined && typeof captcha.referer !== "string") {
+        fail(`${path}.captcha.referer`, "referer 必须是字符串");
+      }
+    } else if (captcha.type !== "none") {
+      fail(`${path}.captcha.type`, `非法验证码类型 "${String(captcha.type)}"`);
+    }
+  }
+
+  return auth;
+}
+
 /**
  * 运行时校验一份学校配置。
  * 通过则返回原对象（类型收窄），失败抛出 ConfigValidationError。
@@ -186,6 +484,16 @@ export function validateSchoolConfig(value: unknown): SchoolConfig {
     cfg.authStrategy !== "oauth"
   ) {
     fail("$.authStrategy", `非法认证策略 "${String(cfg.authStrategy)}"`);
+  }
+  // auth 段（可选）：存在时严格校验，且与顶层 authStrategy 一致
+  if (cfg.auth !== undefined) {
+    const auth = validateAuth(cfg.auth, "$.auth");
+    if (auth.strategy !== cfg.authStrategy) {
+      fail(
+        "$.auth.strategy",
+        `与顶层 authStrategy("${cfg.authStrategy}") 不一致`,
+      );
+    }
   }
   checkString(cfg.semesterFormat, "$", "semesterFormat");
 

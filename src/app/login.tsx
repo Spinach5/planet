@@ -3,13 +3,14 @@ import { MaterialIcon } from "@/components/base/MaterialIcon";
 import { ThemedText } from "@/components/themed/ThemedText";
 import { ThemedView } from "@/components/themed/ThemedView";
 import { useTheme } from "@/hooks/use-theme";
-import { login } from "@/service/hubt/login";
+import { login } from "@/service/api/AuthService";
+import { configManager } from "@/service/adapter/config/ConfigManager";
 import { UNIVERSITY_FORGOT_PASSWORD_URL } from "@/config/api";
 import { encryptPassword, saveAutoLoginCreds, clearAutoLoginCreds } from "@/utils/business/hbut/passwordStorage";
 import { useToast } from "@/utils/toast";
 import { LinearGradient } from "expo-linear-gradient";
 import * as WebBrowser from "expo-web-browser";
-import { router, Stack } from "expo-router";
+import { router, Stack, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import {
   ActivityIndicator,
@@ -33,22 +34,56 @@ export default function LoginPage() {
   const [autoLogin, setAutoLogin] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [studentIdError, setStudentIdError] = useState(false);
-  const [modalType, setModalType] = useState<
-    "agreement" | "privacy" | "university" | null
-  >(null);
+  const [modalType, setModalType] = useState<"agreement" | "privacy" | null>(
+    null,
+  );
   const [loading, setLoading] = useState(false);
 
-  const universityList = [{ name: "湖北工业大学", id: "hbut" }];
-  const [universityIdx, setUniversityIdx] = useState(0);
+  /** 激活学校信息（未配置时为空），页面聚焦时从 configManager 重读 */
+  const [schoolInfo, setSchoolInfo] = useState({
+    name: "",
+    schoolId: "",
+    baseUrl: "",
+  });
+
+  const readActiveSchool = useCallback(() => {
+    if (!configManager.hasActive()) {
+      return { name: "", schoolId: "", baseUrl: "" };
+    }
+    try {
+      const school = configManager.getActive();
+      return {
+        name: school.name,
+        schoolId: school.schoolId,
+        baseUrl: school.baseUrl,
+      };
+    } catch {
+      return { name: "", schoolId: "", baseUrl: "" };
+    }
+  }, []);
+
+  // 聚焦刷新：在「应用配置」页导入并激活后返回，学校名即时更新
+  useFocusEffect(
+    useCallback(() => {
+      setSchoolInfo(readActiveSchool());
+    }, [readActiveSchool]),
+  );
 
   const handleForgotPassword = useCallback(() => {
-    const universityName = universityList[universityIdx].name;
-    const forgotUrl = UNIVERSITY_FORGOT_PASSWORD_URL[universityName];
+    if (!schoolInfo.schoolId) return;
+    const forgotUrl =
+      UNIVERSITY_FORGOT_PASSWORD_URL[schoolInfo.name] ?? schoolInfo.baseUrl;
     if (!forgotUrl) return;
     void WebBrowser.openBrowserAsync(forgotUrl);
-  }, [universityIdx]);
+  }, [schoolInfo]);
 
   const handleLogin = useCallback(async () => {
+    // 未配置守卫：无激活配置 → 提示并引导前往应用配置页，不发任何请求
+    if (!configManager.hasActive()) {
+      showToast({ message: "请先导入配置文件", type: "warning" });
+      router.push("/settings/config");
+      return;
+    }
     if (!studentId || studentId.length < 6) {
       setStudentIdError(true);
       return;
@@ -80,7 +115,13 @@ export default function LoginPage() {
           router.back();
         }, 1500);
       } else {
-        showToast({ message: result.message, type: "error" });
+        // 双保险：门面返回 no-config 时同样引导导入配置（防御其它调用方）
+        if (result.code === "no-config") {
+          showToast({ message: result.message, type: "warning" });
+          router.push("/settings/config");
+        } else {
+          showToast({ message: result.message, type: "error" });
+        }
       }
     } catch {
       showToast({ message: "网络请求失败，请稍后重试", type: "error" });
@@ -114,23 +155,28 @@ export default function LoginPage() {
             <HeadStatus text="登录" />
           </View>
 
-          {/* University Picker */}
-          <TouchableOpacity
+          {/* 大学展示（从激活配置读取，不可展开选择） */}
+          <View
             style={[
               styles.universityPicker,
               { backgroundColor: theme.surface },
             ]}
-            onPress={() => setModalType("university")}
           >
             <ThemedText style={styles.universityName}>
-              {universityList[universityIdx].name}
+              {schoolInfo.name || "未配置学校"}
             </ThemedText>
-            <MaterialIcon
-              name="chevron-down"
-              size={18}
-              color={theme.textSecondary}
-            />
-          </TouchableOpacity>
+            {schoolInfo.name ? (
+              <MaterialIcon
+                name="shield-check"
+                size={18}
+                color={theme.primary}
+              />
+            ) : (
+              <TouchableOpacity onPress={() => router.push("/settings/config")}>
+                <ThemedText style={styles.goConfig}>去配置</ThemedText>
+              </TouchableOpacity>
+            )}
+          </View>
 
           <View style={[styles.formCard, { backgroundColor: theme.surface }]}>
             <View style={styles.inputGroup}>
@@ -246,72 +292,22 @@ export default function LoginPage() {
           <View
             style={[styles.modalContent, { backgroundColor: theme.surface }]}
           >
-            {modalType === "university" ? (
-              <>
-                <Text style={styles.modalTitle}>选择学校</Text>
-                <ScrollView style={styles.modalBody}>
-                  {universityList.map((uni, idx) => (
-                    <TouchableOpacity
-                      key={uni.id}
-                      style={[
-                        styles.uniOption,
-                        idx === universityIdx && {
-                          backgroundColor: theme.primaryContainer,
-                        },
-                      ]}
-                      onPress={() => {
-                        setUniversityIdx(idx);
-                        setModalType(null);
-                      }}
-                    >
-                      <ThemedText
-                        style={[
-                          styles.uniOptionText,
-                          idx === universityIdx && {
-                            color: theme.primary,
-                            fontWeight: "700",
-                          },
-                        ]}
-                      >
-                        {uni.name}
-                      </ThemedText>
-                      {idx === universityIdx ? (
-                        <MaterialIcon
-                          name="check"
-                          size={20}
-                          color={theme.primary}
-                        />
-                      ) : null}
-                    </TouchableOpacity>
-                  ))}
-                </ScrollView>
-                <TouchableOpacity
-                  style={styles.modalCloseBtn}
-                  onPress={() => setModalType(null)}
-                >
-                  <Text style={styles.modalCloseText}>取消</Text>
-                </TouchableOpacity>
-              </>
-            ) : (
-              <>
-                <Text style={styles.modalTitle}>
-                  {modalType === "agreement" ? "用户协议" : "隐私政策"}
-                </Text>
-                <ScrollView style={styles.modalBody}>
-                  <ThemedText style={styles.modalText}>
-                    {modalType === "agreement"
-                      ? '欢迎使用"Planet课表"校园助手。本应用通过您的教务系统账号代为查询课程、成绩等信息。所有数据缓存在本地，密码加密存储。请妥善保管账号，不得用于违法违规活动。'
-                      : "我们重视您的隐私。账号信息仅用于代理登录教务系统，不会上传至第三方服务器。所有数据存储在您的设备本地。密码经过加密处理。您可以随时清除数据。"}
-                  </ThemedText>
-                </ScrollView>
-                <TouchableOpacity
-                  style={styles.modalCloseBtn}
-                  onPress={() => setModalType(null)}
-                >
-                  <Text style={styles.modalCloseText}>我知道了</Text>
-                </TouchableOpacity>
-              </>
-            )}
+            <Text style={styles.modalTitle}>
+              {modalType === "agreement" ? "用户协议" : "隐私政策"}
+            </Text>
+            <ScrollView style={styles.modalBody}>
+              <ThemedText style={styles.modalText}>
+                {modalType === "agreement"
+                  ? '欢迎使用"Planet课表"校园助手。本应用通过您的教务系统账号代为查询课程、成绩等信息。所有数据缓存在本地，密码加密存储。请妥善保管账号，不得用于违法违规活动。'
+                  : "我们重视您的隐私。账号信息仅用于代理登录教务系统，不会上传至第三方服务器。所有数据存储在您的设备本地。密码经过加密处理。您可以随时清除数据。"}
+              </ThemedText>
+            </ScrollView>
+            <TouchableOpacity
+              style={styles.modalCloseBtn}
+              onPress={() => setModalType(null)}
+            >
+              <Text style={styles.modalCloseText}>我知道了</Text>
+            </TouchableOpacity>
           </View>
         </View>
       </Modal>
@@ -433,15 +429,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
   },
   universityName: { fontSize: 16, fontWeight: "500" },
-  uniOption: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    borderRadius: 8,
-  },
-  uniOptionText: { fontSize: 16 },
+  goConfig: { fontSize: 14, color: "#47a5fd", fontWeight: "600" },
   loadingOverlay: {
     position: "absolute",
     top: 0, left: 0, right: 0, bottom: 0,
