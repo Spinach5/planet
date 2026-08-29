@@ -1,7 +1,7 @@
 import { MaterialIcon } from "@/components/base/MaterialIcon";
 import { HeadStatus } from "@/components/layout/HeadStatus";
 import { ThemedView } from "@/components/themed/ThemedView";
-import { GITEE_BASE } from "@/config/api";
+import { GITEE_BASE, REPO_ADDRESS } from "@/config/api";
 import { useTheme } from "@/hooks/use-theme";
 import { getContributor, getLatestCommit, getRepos } from "@/service/gitee";
 import { useToast } from "@/utils/toast";
@@ -10,12 +10,12 @@ import { LinearGradient } from "expo-linear-gradient";
 import { router, Stack } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import {
-    RefreshControl,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -267,17 +267,17 @@ export default function RepoPage() {
 
           {/* ============ 1. REPO INFO CARD ============ */}
           <View style={[s.card, cardBg]}>
-            <Text style={s.repoName}>taro_mini</Text>
+            <Text style={s.repoName}>planet</Text>
 
             <View style={s.urlRow}>
               <Text style={s.urlLabel}>仓库地址：</Text>
               <Text
                 style={s.url}
                 onPress={() => {
-                  void copyToClipboard(`${GITEE_BASE}/dzh258/taro_mini`);
+                  void copyToClipboard(`${GITEE_BASE}/${REPO_ADDRESS}`);
                 }}
               >
-                {`${GITEE_BASE}/dzh258/taro_mini`}
+                {`${GITEE_BASE}/${REPO_ADDRESS}`}
               </Text>
             </View>
 

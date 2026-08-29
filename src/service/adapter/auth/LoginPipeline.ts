@@ -5,16 +5,16 @@
  * 步骤的组合、顺序、参数与数据流全部由 SchoolConfig.auth.steps 描述。
  * 详见 docs/superpowers/specs/2026-08-26-login-flow-step-pipeline.md。
  */
-import { ConfigError } from "@/service/adapter/errors";
-import { runtimeLogger } from "@/utils/runtimeLogger";
-import type { CaptchaPlugin } from "@/service/captcha";
 import type {
-  LoginBodyParam,
-  LoginFailureRule,
-  LoginStep,
-  LoginSuccessSpec,
-  LoginValueSource,
+    LoginBodyParam,
+    LoginFailureRule,
+    LoginStep,
+    LoginSuccessSpec,
+    LoginValueSource,
 } from "@/config/schemas/types";
+import { ConfigError } from "@/service/adapter/errors";
+import type { CaptchaPlugin } from "@/service/captcha";
+import { runtimeLogger } from "@/utils/runtimeLogger";
 import type { RequestConfig } from "../types";
 
 const FORM_URLENCODED = "application/x-www-form-urlencoded; charset=UTF-8";
@@ -29,6 +29,8 @@ export interface LoginContext {
 export interface LoginResponse {
   status: number;
   data: unknown;
+  /** 最终响应 URL（传输层自动跟随重定向后的地址）；不可用时为 undefined */
+  url?: string;
 }
 
 /** 登录传输层（与 axios 实例形态兼容，便于测试注入） */
@@ -103,7 +105,9 @@ export function buildBody(params: LoginBodyParam[], ctx: LoginContext): string {
 /** 登录成功判定（纯函数，严格由 success 配置驱动，无隐式兼容分支）。 */
 function isLoginSuccess(
   success: LoginSuccessSpec,
+  failureRule: LoginFailureRule | undefined,
   response: LoginResponse,
+  requestedPath: string,
 ): boolean {
   if (success.type === "biz-rule") {
     const data = parseJsonResponse(response.data);
@@ -114,7 +118,48 @@ function isLoginSuccess(
   }
   // http-redirect：300 ≤ status < 400
   const range = success.redirectRange ?? [300, 400];
-  return response.status >= range[0] && response.status < range[1];
+  if (response.status >= range[0] && response.status < range[1]) {
+    return true;
+  }
+  // followRedirects：RN 原生网络层自动跟随 302，服务端重定向成功后最终表现为
+  // 200 + 目标页。与旧 hubt/auth.ts 的 200 兜底对齐：
+  // 200 且（响应体非 JSON，或业务码为失败规则的成功值）视为跟随后的成功。
+  if (success.followRedirects && response.status === 200) {
+    // 优先用最终响应 URL 判定：路径与请求路径不同 = 服务器返回了重定向并被跟随。
+    // 失败响应（服务端直接 200 返回登录页/错误页）无重定向，路径与请求一致。
+    if (response.url) {
+      return extractPath(response.url) !== requestedPath;
+    }
+    // responseURL 不可用（测试注入/极端环境）的兜底：响应体带非空服务端错误文案
+    // （HTML var error）→ 失败；否则非 JSON 或业务码为成功值 → 成功。
+    if (extractHtmlError(response.data) !== "") return false;
+    const data = parseJsonResponse(response.data);
+    if (Object.keys(data).length === 0) return true;
+    if (failureRule) {
+      const value = getFieldValue(data, failureRule.key);
+      if (
+        value !== undefined &&
+        value !== null &&
+        toFormString(value) === toFormString(failureRule.notOkValue)
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+/** 从绝对 URL 提取路径部分（不含 query/hash），如 'https://a.b/c/d?x=1' → '/c/d'。 */
+function extractPath(url: string): string {
+  const noOrigin = url.replace(/^[a-z][a-z0-9+.-]*:\/\/[^/?#]*/i, "");
+  return noOrigin.split(/[?#]/)[0] || "/";
+}
+
+/** 从 HTML 响应提取服务端注入的错误文案（如正方教务登录页的 var error = "..."）。 */
+function extractHtmlError(data: unknown): string {
+  if (typeof data !== "string") return "";
+  const match = /\bvar\s+error\s*=\s*["']([^"']+)["']/.exec(data);
+  return match?.[1]?.trim() ?? "";
 }
 
 /** 提取登录失败提示（纯函数）：业务码命中 failureRule → 密码错误类，否则取 message/msg 或 HTTP 状态。 */
@@ -140,6 +185,9 @@ function extractLoginErrorMessage(
   }
   const bizMsg = getFieldValue(data, "message") ?? getFieldValue(data, "msg");
   if (typeof bizMsg === "string" && bizMsg !== "") return bizMsg;
+  // 非 JSON 响应（HTML）：提取服务端注入的错误文案（正方教务登录页 var error = "..."）
+  const htmlError = extractHtmlError(response.data);
+  if (htmlError !== "") return htmlError;
   if (response.status !== 200) {
     return `HTTP 错误: ${String(response.status)}`;
   }
@@ -175,6 +223,13 @@ function getFieldValue(
     current = (current as Record<string, unknown>)[segment];
   }
   return current;
+}
+
+/** 截断响应体摘要（便于日志排查，避免整页 HTML 刷屏）。 */
+function summarizeBody(data: unknown, maxLen = 300): string {
+  const text =
+    typeof data === "string" ? data : JSON.stringify(data ?? "");
+  return text.length > maxLen ? `${text.slice(0, maxLen)}…` : text;
 }
 
 /** 原子步骤执行器注册表：按 op 派发，穷尽四个 op。 */
@@ -240,10 +295,20 @@ const stepExecutors = new Map<LoginStep["op"], StepExecutor>([
         headers: step.headers ?? { "Content-Type": FORM_URLENCODED },
         withCredentials: true,
       });
-      if (!isLoginSuccess(step.success, response)) {
+      if (!isLoginSuccess(step.success, step.failureRule, response, step.pathTemplate)) {
         await deps.clearCookies();
-        throw new Error(extractLoginErrorMessage(step.failureRule, response));
+        const message = extractLoginErrorMessage(step.failureRule, response);
+        runtimeLogger.error(
+          "LoginPipeline",
+          `登录请求失败: ${message} (status=${String(response.status)}, url=${response.url ?? "未知"})`,
+          summarizeBody(response.data),
+        );
+        throw new Error(message);
       }
+      runtimeLogger.info(
+        "LoginPipeline",
+        `登录请求成功 (status=${String(response.status)})`,
+      );
       if (step.output) {
         ctx.values[step.output] = response.data;
       }

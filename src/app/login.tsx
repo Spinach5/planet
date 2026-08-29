@@ -1,5 +1,4 @@
 import { MaterialIcon } from "@/components/base/MaterialIcon";
-import { CaptchaWebViewHost } from "@/components/business/CaptchaWebViewHost";
 import { HeadStatus } from "@/components/layout/HeadStatus";
 import { ThemedText } from "@/components/themed/ThemedText";
 import { ThemedView } from "@/components/themed/ThemedView";
@@ -152,9 +151,11 @@ export default function LoginPage() {
         colors={
           isDark
             ? ["rgb(26,29,46)", "rgb(35,39,64)", "rgb(26,29,46)"]
-            : ["#47a5fd", "#cce5ff", "#f2f5f9"]
+            // 蓝色过渡拉长到整个屏幕：底部保持浅蓝而非褪成白色，
+            // 避免“渐变在表单中部戛然而止、下半屏全白”的观感
+            : ["#47a5fd", "#9bd0ff", "#cce5ff"]
         }
-        locations={[0, 0.28, 1]}
+        locations={[0, 0.5, 1]}
         style={[styles.gradient, { paddingTop: insets.top + 8 }]}
       >
         <ScrollView
@@ -326,9 +327,6 @@ export default function LoginPage() {
           </View>
         </View>
       </Modal>
-
-      {/* 隐藏 WebView：验证码请求经浏览器 TLS 栈发出，绕过超星 WAF 指纹拦截 */}
-      <CaptchaWebViewHost />
 
       {/* Loading overlay — blocks all interaction during login */}
       {loading ? (

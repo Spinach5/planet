@@ -7,27 +7,47 @@
  *   ③ auth 只有旧 login/password/captcha 糖 → synthesizeSteps 编译为步骤后执行。
  * 步骤的编排与数据流由配置驱动，见 docs/superpowers/specs/2026-08-26-login-flow-step-pipeline.md。
  */
-import { getXhid } from "@/service/hubt/GetXhid";
-import { auth as hbutAuth } from "@/service/hubt/auth";
-import { clearHbutCookies, hbutRequest } from "@/utils/request";
-import encryptPassword from "@/utils/hbut/loginEncrypt";
+import type {
+    AuthConfig,
+    EndpointConfig,
+    LoginBodyParam,
+    LoginStep,
+    LoginSuccessSpec,
+} from "@/config/schemas/types";
 import { configManager } from "@/service/adapter/config/ConfigManager";
 import { ConfigError } from "@/service/adapter/errors";
-import userManager from "@/service/userInfo";
-import { runtimeLogger } from "@/utils/runtimeLogger";
-import { runLoginSteps } from "./LoginPipeline";
 import { getCaptchaPlugin } from "@/service/captcha";
 import "@/service/captcha/plugins"; // 副作用：注册内置验证码插件（组合根）
-import type { LoginTransport, StepDeps } from "./LoginPipeline";
+import { getXhid } from "@/service/hubt/GetXhid";
+import { auth as hbutAuth } from "@/service/hubt/auth";
+import userManager from "@/service/userInfo";
+import encryptPassword from "@/utils/hbut/loginEncrypt";
+import { clearHbutCookies, hbutRequest } from "@/utils/request";
+import { runtimeLogger } from "@/utils/runtimeLogger";
 import type { AuthParams, AuthStrategy, RequestConfig, SessionBag } from "../types";
-import type {
-  AuthConfig,
-  EndpointConfig,
-  LoginBodyParam,
-  LoginStep,
-} from "@/config/schemas/types";
+import type { LoginTransport, StepDeps } from "./LoginPipeline";
+import { runLoginSteps } from "./LoginPipeline";
 
 const FORM_URLENCODED = "application/x-www-form-urlencoded; charset=UTF-8";
+
+/**
+ * 包装 hbutRequest：提取最终响应 URL（RN 原生层自动跟随 302 后 XHR 的 responseURL），
+ * 供登录成功判定区分「重定向跟随后的成功页」与「服务端直接 200 返回的登录页」。
+ */
+const defaultLoginTransport: LoginTransport = {
+  post: async (url, data, config) => {
+    const res = await hbutRequest.post(url, data, config);
+    const rawRequest = res.request as { responseURL?: unknown } | undefined;
+    return {
+      status: res.status,
+      data: res.data,
+      url:
+        typeof rawRequest?.responseURL === "string"
+          ? rawRequest.responseURL
+          : undefined,
+    };
+  },
+};
 
 /**
  * CookieSessionAuth（cookie-rsa-captcha）。
@@ -39,7 +59,7 @@ export class CookieSessionAuth implements AuthStrategy {
   /** 测试注入点：可传入返回固定 xhid 的提供者、自定义传输层，避免真实网络调用 */
   constructor(
     private readonly xhidProvider?: () => Promise<string>,
-    private readonly transport: LoginTransport = hbutRequest,
+    private readonly transport: LoginTransport = defaultLoginTransport,
   ) {}
 
   async authenticate(params: AuthParams): Promise<void> {
@@ -207,13 +227,20 @@ function synthesizeSteps(auth: AuthConfig): LoginStep[] {
     };
   });
 
+  // 旧糖语义即旧 hbutAuth 流程：RN 原生网络层跟随 302，成功最终表现为 200 + 目标页，
+  // 故 http-redirect 强制补充 followRedirects，保证旧配置源行为不回归。
+  const success: LoginSuccessSpec =
+    login.success.type === "http-redirect"
+      ? { ...login.success, followRedirects: true }
+      : login.success;
+
   steps.push({
     id: "submit",
     op: "loginRequest",
     method: login.method,
     pathTemplate: login.pathTemplate,
     body,
-    success: login.success,
+    success,
     failureRule: login.failureRule,
   });
   return steps;

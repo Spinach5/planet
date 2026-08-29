@@ -29,7 +29,16 @@ export type CaptchaSpec =
 
 /** 登录成功判定 */
 export type LoginSuccessSpec =
-  | { type: "http-redirect"; redirectRange?: [number, number] }
+  | {
+      type: "http-redirect";
+      redirectRange?: [number, number];
+      /**
+       * 传输层会自动跟随重定向（RN 原生网络层 OkHttp/NSURLSession 跟随 302），
+       * 服务端重定向成功后最终表现为 200 + 目标页（非 JSON 响应体）。
+       * true 时允许 200 + 非 JSON（或业务码为成功值）视为重定向跟随后的成功。
+       */
+      followRedirects?: boolean;
+    }
   | { type: "biz-rule"; bizRule: { key: string; okValue: string | number } };
 
 /** 登录失败判定（业务码提取友好错误文案，如「密码输入错误」） */

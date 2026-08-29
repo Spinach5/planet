@@ -1,10 +1,10 @@
 import { GITEE_BASE } from "@/config/api";
+import { fileMd5Hex, fileSha256Hex } from "@/service/update/hash";
 import {
   recordApkSignature,
   SignatureMismatchError,
   verifySignature,
 } from "@/service/update/signing";
-import { fileMd5Hex, fileSha256Hex } from "@/service/update/hash";
 import { runtimeLogger } from "@/utils/runtimeLogger";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Application from "expo-application";
@@ -98,12 +98,30 @@ interface CheckCacheEntry {
   result: CheckResult;
 }
 
-const updateDir = new FileSystem.Directory(
-  FileSystem.Paths.cache,
-  "app_updates",
-);
-const dlFile = new FileSystem.File(updateDir, "update.bin");
-const extractDir = new FileSystem.Directory(updateDir, "extracted");
+// 注意：不能在模块顶层构造 Directory/File —— Web/SSR 环境无 expo-file-system
+// 实现，顶层访问 Paths.cache 会直接抛错（OTA 更新仅在 Android 使用）。
+// 改为惰性初始化，首次使用时才构造。
+let cachedUpdateDir: FileSystem.Directory | null = null;
+let cachedDlFile: FileSystem.File | null = null;
+let cachedExtractDir: FileSystem.Directory | null = null;
+
+function getUpdateDir(): FileSystem.Directory {
+  cachedUpdateDir ??= new FileSystem.Directory(
+    FileSystem.Paths.cache,
+    "app_updates",
+  );
+  return cachedUpdateDir;
+}
+
+function getDlFile(): FileSystem.File {
+  cachedDlFile ??= new FileSystem.File(getUpdateDir(), "update.bin");
+  return cachedDlFile;
+}
+
+function getExtractDir(): FileSystem.Directory {
+  cachedExtractDir ??= new FileSystem.Directory(getUpdateDir(), "extracted");
+  return cachedExtractDir;
+}
 
 function ensureDir(dir: FileSystem.Directory): void {
   if (!dir.exists) {
@@ -425,21 +443,21 @@ export async function downloadUpdate(
 
   for (let attempt = 1; attempt <= MAX_DOWNLOAD_ATTEMPTS; attempt++) {
     // 每次尝试前清空旧目录，保证从零开始（避免遗留部分下载文件）
-    if (updateDir.exists) {
+    if (getUpdateDir().exists) {
       try {
-        updateDir.delete();
+        getUpdateDir().delete();
       } catch {
         // ignore
       }
     }
-    ensureDir(updateDir);
+    ensureDir(getUpdateDir());
 
     onProgress(0, attempt > 1 ? "校验失败，正在重新下载..." : "准备下载...");
 
     // 记录服务器返回的 Content-Length，作为下载完成后的预期大小
     let serverSize = 0;
 
-    const task = FileSystem.File.createDownloadTask(url, dlFile, {
+    const task = FileSystem.File.createDownloadTask(url, getDlFile(), {
       onProgress: ({ bytesWritten, totalBytes }) => {
         if (totalBytes > 0) {
           serverSize = totalBytes;
@@ -463,10 +481,10 @@ export async function downloadUpdate(
       }
       runtimeLogger.info(
         "Update",
-        `[downloadUpdate] attempt ${String(attempt)} done, size=${String(dlFile.size)}`,
+        `[downloadUpdate] attempt ${String(attempt)} done, size=${String(getDlFile().size)}`,
       );
 
-      await verifyDownloadedFile(dlFile, meta, serverSize);
+      await verifyDownloadedFile(getDlFile(), meta, serverSize);
       return result.uri;
     } catch (err) {
       currentDownloadTask = null;
@@ -583,7 +601,7 @@ export async function extractApkIfNeeded(
     throw new UpdatePackageError("压缩包已损坏，请重新下载");
   }
 
-  ensureDir(extractDir);
+  ensureDir(getExtractDir());
 
   let apkPath = "";
   let apkSize = 0;
@@ -612,7 +630,7 @@ export async function extractApkIfNeeded(
     }
 
     // 逐级创建父目录（新 API 的 File 构造器不接受含 / 的路径分段）
-    let parent: FileSystem.Directory = extractDir;
+    let parent: FileSystem.Directory = getExtractDir();
     for (const seg of parts.slice(0, -1)) {
       parent = new FileSystem.Directory(parent, seg);
       ensureDir(parent);
@@ -920,8 +938,8 @@ export async function getCachedApkPath(): Promise<string | null> {
 
 export async function cleanupFiles(): Promise<void> {
   try {
-    if (updateDir.exists) {
-      updateDir.delete();
+    if (getUpdateDir().exists) {
+      getUpdateDir().delete();
     }
     await AsyncStorage.removeItem(CACHED_APK_KEY);
     await AsyncStorage.removeItem(CHECK_CACHE_KEY);

@@ -192,6 +192,12 @@ function validateLoginSuccess(value: unknown, path: string): void {
         fail(`${path  }.redirectRange`, "redirectRange 必须为两个递增数字");
       }
     }
+    if (
+      success.followRedirects !== undefined &&
+      typeof success.followRedirects !== "boolean"
+    ) {
+      fail(`${path  }.followRedirects`, "followRedirects 必须是布尔值");
+    }
   } else if (success.type === "biz-rule") {
     const rule = success.bizRule;
     if (!isPlainObject(rule) || typeof rule.key !== "string") {

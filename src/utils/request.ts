@@ -1,6 +1,6 @@
-import CookieManager from "@react-native-cookies/cookies";
 import axios from "axios";
 import { HBUT_BASE } from "../config/api";
+import { clearNativeCookies } from "./nativeCookies";
 
 const createRequest = (baseURL: string) => {
   const instance = axios.create({
@@ -21,11 +21,7 @@ hbutRequest.defaults.headers.common.Referer = HBUT_BASE;
 hbutRequest.defaults.headers.common.Origin = HBUT_BASE;
 
 export async function clearHbutCookies(): Promise<void> {
-  try {
-    await CookieManager.clearAll();
-  } catch {
-    // ignore
-  }
+  await clearNativeCookies();
 }
 
 export default createRequest("");

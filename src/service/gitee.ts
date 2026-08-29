@@ -1,6 +1,6 @@
+import { GITEE_BASE, REPO_ADDRESS } from "@/config/api";
 import cacheManager from "@/utils/cache";
 import axios from "axios";
-import { GITEE_BASE } from "@/config/api";
 
 const giteeRequest = axios.create({
   baseURL: `${GITEE_BASE}/api/v5`,
@@ -85,7 +85,7 @@ export async function getContributor(
 
   try {
     const response = await giteeRequest.get(
-      "/repos/dzh258/taro_mini/contributors",
+      "/repos/${REPO_ADDRESS}/contributors",
     );
     if (response.status !== 200 || !response.data) return null;
 
@@ -129,7 +129,7 @@ export async function getLatestCommit(
   }
 
   try {
-    const response = await giteeRequest.get("/repos/dzh258/taro_mini/commits", {
+    const response = await giteeRequest.get(`/repos/${REPO_ADDRESS}/commits`, {
       params: { page: 1, per_page: 1 },
     });
     if (response.status !== 200 || !response.data) return null;

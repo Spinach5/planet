@@ -7,6 +7,8 @@
 export const SERVER_BASE =
   process.env.EXPO_PUBLIC_SERVER_BASE ?? "https://spinach.cc.cd";
 
+export const REPO_ADDRESS = process.env.EXPO_PUBLIC_REPO_ADDRESS ?? "damn_2/planet";
+
 /** 教务系统地址 */
 export const HBUT_BASE =
   process.env.EXPO_PUBLIC_HBUT_BASE ?? "https://jwxt.hbut.edu.cn";
