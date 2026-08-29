@@ -58,7 +58,8 @@ export default function DetailModal({
                     </Text>
                   </View>
                 ))
-              : children}
+              : null}
+            {children}
           </ScrollView>
           <TouchableOpacity style={styles.closeBtn} onPress={onClose}>
             <Text style={styles.closeText}>关闭</Text>

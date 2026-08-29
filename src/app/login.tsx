@@ -1,26 +1,32 @@
-import { HeadStatus } from "@/components/layout/HeadStatus";
 import { MaterialIcon } from "@/components/base/MaterialIcon";
+import { CaptchaWebViewHost } from "@/components/business/CaptchaWebViewHost";
+import { HeadStatus } from "@/components/layout/HeadStatus";
 import { ThemedText } from "@/components/themed/ThemedText";
 import { ThemedView } from "@/components/themed/ThemedView";
-import { useTheme } from "@/hooks/use-theme";
-import { login } from "@/service/api/AuthService";
-import { configManager } from "@/service/adapter/config/ConfigManager";
 import { UNIVERSITY_FORGOT_PASSWORD_URL } from "@/config/api";
-import { encryptPassword, saveAutoLoginCreds, clearAutoLoginCreds } from "@/utils/business/hbut/passwordStorage";
+import { useTheme } from "@/hooks/use-theme";
+import { configManager } from "@/service/adapter/config/ConfigManager";
+import { login } from "@/service/api/AuthService";
+import {
+    clearAutoLoginCreds,
+    encryptPassword,
+    saveAutoLoginCreds,
+} from "@/utils/business/hbut/passwordStorage";
 import { useToast } from "@/utils/toast";
 import { LinearGradient } from "expo-linear-gradient";
-import * as WebBrowser from "expo-web-browser";
 import { router, Stack, useFocusEffect } from "expo-router";
-import { useCallback, useState } from "react";
+import * as WebBrowser from "expo-web-browser";
+import { useCallback, useEffect, useState } from "react";
 import {
-  ActivityIndicator,
-  Modal,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    BackHandler,
+    Modal,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -38,6 +44,13 @@ export default function LoginPage() {
     null,
   );
   const [loading, setLoading] = useState(false);
+
+  // 登录中禁止返回键：避免误触返回使页面卸载、验证码桥失效、登录流程作废
+  useEffect(() => {
+    if (!loading) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => true);
+    return () => sub.remove();
+  }, [loading]);
 
   /** 激活学校信息（未配置时为空），页面聚焦时从 configManager 重读 */
   const [schoolInfo, setSchoolInfo] = useState({
@@ -240,7 +253,9 @@ export default function LoginPage() {
                 style={styles.autoLoginLeft}
                 onPress={() => setAutoLogin(!autoLogin)}
               >
-                <View style={[styles.checkbox, autoLogin && styles.checkboxChecked]}>
+                <View
+                  style={[styles.checkbox, autoLogin && styles.checkboxChecked]}
+                >
                   {autoLogin ? <Text style={styles.checkmark}>✓</Text> : null}
                 </View>
                 <Text style={styles.agreementText}>自动登录</Text>
@@ -311,6 +326,9 @@ export default function LoginPage() {
           </View>
         </View>
       </Modal>
+
+      {/* 隐藏 WebView：验证码请求经浏览器 TLS 栈发出，绕过超星 WAF 指纹拦截 */}
+      <CaptchaWebViewHost />
 
       {/* Loading overlay — blocks all interaction during login */}
       {loading ? (
@@ -432,7 +450,10 @@ const styles = StyleSheet.create({
   goConfig: { fontSize: 14, color: "#47a5fd", fontWeight: "600" },
   loadingOverlay: {
     position: "absolute",
-    top: 0, left: 0, right: 0, bottom: 0,
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
     backgroundColor: "rgba(0,0,0,0.45)",
     justifyContent: "center",
     alignItems: "center",

@@ -74,10 +74,16 @@ function AppContent() {
           <Stack.Screen
             name="login"
             options={{
-              presentation: "modal",
+              // 全屏卡片 + 底部滑入动画。不能用 presentation: "modal"：
+              // iOS pageSheet 半屏；Android modal 窗口高度按内容包裹（wrap
+              // content），flex:1 拿不到父高度，页面会缩成内容高度。
               animation: "slide_from_bottom",
             }}
           />
+          {/* 课表离线管理（Specs §7.2-7.4）：自绘 PageHeader，headerShown 沿用全局 false */}
+          <Stack.Screen name="course/manage" />
+          <Stack.Screen name="course/course-edit" />
+          <Stack.Screen name="course/wizard" />
         </Stack>
       </ToastProvider>
     </PaperProvider>

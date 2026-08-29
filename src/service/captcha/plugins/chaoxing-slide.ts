@@ -1,11 +1,13 @@
 /* eslint-disable */
 import { CAPTCHA_BASE, HBUT_BASE, SERVER_BASE } from "@/config/api";
 import { ConfigError } from "@/service/adapter/errors";
+import { runtimeLogger } from "@/utils/runtimeLogger";
 import CryptoJS from "crypto-js";
+import { captchaFetch } from "../captchaFetch";
 import type {
-  CaptchaPlugin,
-  CaptchaPluginOptions,
-  CaptchaSolveResult,
+    CaptchaPlugin,
+    CaptchaPluginOptions,
+    CaptchaSolveResult,
 } from "../types";
 
 const DEFAULT_CAPTCHA_ID = "fdHguSojgSJag5B74ij8Bu8ZAzWlNgXM";
@@ -13,6 +15,10 @@ const DEFAULT_CAPTCHA_ID = "fdHguSojgSJag5B74ij8Bu8ZAzWlNgXM";
 const DEFAULT_REFERER_LOGIN = HBUT_BASE + "/admin/login";
 /** 默认 AI 缺口求解服务（自有后端） */
 const DEFAULT_AI_SOLVE_URL = SERVER_BASE + "/api/captcha/solve";
+/** AI 缺口识别请求超时 */
+const AI_SOLVE_TIMEOUT_MS = 15_000;
+/** 整个求解流程的总时长预算：超预算立即放弃重试，避免登录长时间无反馈 */
+const SOLVE_BUDGET_MS = 45_000;
 
 /** 超星滑块插件专属参数（从透传 options 中提取，全部可选、缺省沿用旧默认值） */
 export interface ChaoxingOptions {
@@ -57,22 +63,29 @@ async function callCaptchaServer(
   cutoutImage: string,
   aiSolveUrl: string,
 ): Promise<number> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), AI_SOLVE_TIMEOUT_MS);
   try {
     const res = await fetch(aiSolveUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ shadeImage, cutoutImage }),
+      signal: controller.signal,
     });
     const data = (await res.json()) as {
       success: boolean;
       data?: { x?: number };
     };
     const x = data?.data?.x ?? 0;
-    console.log("[captcha] server returned x:", x);
+    runtimeLogger.info("Captcha", `AI 识别返回缺口 x=${x}`);
     return x;
   } catch (e) {
-    console.warn("[captcha] server call failed:", e);
+    const aborted =
+      e instanceof Error && e.name === "AbortError" ? "（超时中止）" : "";
+    runtimeLogger.warn("Captcha", `AI 识别请求失败${aborted}`, e);
     return 0;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -88,21 +101,29 @@ export async function solveCaptcha(options?: ChaoxingOptions): Promise<{
   const baseUrl = options?.baseUrl ?? CAPTCHA_BASE;
   const aiSolveUrl = options?.aiSolveUrl ?? DEFAULT_AI_SOLVE_URL;
   const referer = options?.referer ?? DEFAULT_REFERER_LOGIN;
+  const startedAt = Date.now();
   for (let i = 0; i < 3; i++) {
+    if (Date.now() - startedAt > SOLVE_BUDGET_MS) {
+      runtimeLogger.warn(
+        "Captcha",
+        `求解总时长超出预算（${SOLVE_BUDGET_MS / 1000}s），放弃后续重试`,
+      );
+      break;
+    }
     try {
       const now = Date.now();
-      console.log(`[captcha] attempt ${i + 1}: fetching config...`);
+      runtimeLogger.info("Captcha", `第 ${i + 1}/3 次尝试: 获取验证码配置...`);
       const confUrl =
         baseUrl +
         "/get/conf?callback=cx_captcha_function&captchaId=" +
         captchaId +
         "&_=" +
         String(now);
-      const confResp = await fetch(confUrl, { credentials: "include" });
-      const confText = await confResp.text();
+      const confResp = await captchaFetch(confUrl, { referrer: referer });
+      const confText = confResp.text;
       const confData = parseJSONP(confText);
       const t = confData.t as number;
-      console.log(`[captcha] config fetched, t=${t}`);
+      runtimeLogger.info("Captcha", `配置获取成功 t=${t}`);
 
       const captchaKey = CryptoJS.MD5(String(t) + uuid4()).toString();
       const token =
@@ -113,7 +134,7 @@ export async function solveCaptcha(options?: ChaoxingOptions): Promise<{
         captchaId + "slide" + String(Date.now()) + uuid4(),
       ).toString();
 
-      console.log("[captcha] fetching verification image...");
+      runtimeLogger.info("Captcha", "获取滑块图片...");
       const imgForm = new URLSearchParams({
         callback: "cx_captcha_function",
         captchaId,
@@ -126,28 +147,28 @@ export async function solveCaptcha(options?: ChaoxingOptions): Promise<{
         iv,
         _: String(Date.now()),
       });
-      const imgResp = await fetch(baseUrl + "/get/verification/image", {
+      const imgResp = await captchaFetch(baseUrl + "/get/verification/image", {
         method: "POST",
-        credentials: "include",
         headers: {
           "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
         },
         body: imgForm.toString(),
+        referrer: referer,
       });
-      const imgText = await imgResp.text();
+      const imgText = imgResp.text;
       const imgData = parseJSONP(imgText);
       const vo = imgData.imageVerificationVo as
         | { shadeImage?: string; cutoutImage?: string }
         | undefined;
       if (!vo?.shadeImage || !vo?.cutoutImage) {
-        console.warn("[captcha] no shade/cutout images in response, retrying");
+        runtimeLogger.warn("Captcha", "响应中缺少滑块图片，重试");
         continue;
       }
-      console.log("[captcha] images received, calling server...");
+      runtimeLogger.info("Captcha", "图片获取成功，请求 AI 识别缺口...");
 
       const verifyToken = imgData.token as string;
       if (!verifyToken) {
-        console.warn("[captcha] no verify token, retrying");
+        runtimeLogger.warn("Captcha", "响应中缺少验证 token，重试");
         continue;
       }
 
@@ -157,10 +178,10 @@ export async function solveCaptcha(options?: ChaoxingOptions): Promise<{
         aiSolveUrl,
       );
       if (gap < 10) {
-        console.warn(`[captcha] gap too small (${gap}), retrying`);
+        runtimeLogger.warn("Captcha", `识别缺口过小 (${gap})，重试`);
         continue;
       }
-      console.log(`[captcha] gap=${gap}, submitting verification...`);
+      runtimeLogger.info("Captcha", `缺口 x=${gap}，提交验证...`);
 
       const checkParams = new URLSearchParams({
         callback: "cx_captcha_function",
@@ -175,22 +196,19 @@ export async function solveCaptcha(options?: ChaoxingOptions): Promise<{
         iv,
         _: String(Date.now()),
       });
-      const checkResp = await fetch(
+      const checkResp = await captchaFetch(
         baseUrl + "/check/verification/result?" + checkParams.toString(),
-        {
-          credentials: "include",
-          headers: { Host: new URL(baseUrl).host, Referer: referer },
-        },
+        { referrer: referer },
       );
-      const checkText = await checkResp.text();
+      const checkText = checkResp.text;
       const checkData = parseJSONP(checkText);
-      console.log(
-        "[captcha] verification response:",
-        JSON.stringify(checkData),
-      );
+      runtimeLogger.info("Captcha", `校验响应: ${JSON.stringify(checkData)}`);
 
       if (checkData.error !== 0) {
-        console.warn(`[captcha] check error=${checkData.error}, retrying`);
+        runtimeLogger.warn(
+          "Captcha",
+          `校验 error=${String(checkData.error)}，重试`,
+        );
         continue;
       }
       if (
@@ -198,8 +216,9 @@ export async function solveCaptcha(options?: ChaoxingOptions): Promise<{
         checkData.code !== 0 &&
         checkData.code !== 200
       ) {
-        console.warn(
-          `[captcha] check result=${checkData.result}, code=${checkData.code}, retrying`,
+        runtimeLogger.warn(
+          "Captcha",
+          `校验 result=${String(checkData.result)}, code=${String(checkData.code)}，重试`,
         );
         continue;
       }
@@ -214,13 +233,13 @@ export async function solveCaptcha(options?: ChaoxingOptions): Promise<{
         const match = /"validate":"([^"]+)"/.exec(checkText);
         if (match) validate = match[1].replace(/\\/g, "");
       }
-      console.log(`[captcha] success! validate=${validate}`);
+      runtimeLogger.info("Captcha", "验证码求解成功");
       return { success: true, validate };
     } catch (e) {
-      console.warn(`[captcha] attempt ${i + 1} exception:`, e);
+      runtimeLogger.warn("Captcha", `第 ${i + 1}/3 次尝试异常`, e);
     }
   }
-  console.warn("[captcha] all 3 attempts failed");
+  runtimeLogger.warn("Captcha", "3 次尝试均失败，回退无验证码登录");
   return { success: false };
 }
 
